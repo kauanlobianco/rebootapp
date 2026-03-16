@@ -1,0 +1,2063 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Reboot - Jornada de Recuperação</title>
+
+    <!-- Google Fonts: Syne, DM Sans, Oswald, Playfair Display -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=Syne:wght@600;700;800&family=Playfair+Display:ital,wght@1,700&family=Oswald:wght@600&display=swap" rel="stylesheet">
+    
+    <!-- GSAP for Animations -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+
+    <style>
+        /* =========================================
+           1. CSS VARIABLES (DESIGN TOKENS)
+           ========================================= */
+        :root {
+            --bg-main: #020617; /* Slate 950 profundo ajustado para o novo fundo */
+            --blue-highlight: #3D8BFF;
+            --cyan-accent: #00D4FF;
+            --purple-gradient: #8A2BE2;
+            --white-pure: #FFFFFF;
+            --text-secondary: #7A8BB5;
+            --green-success: #27AE60;
+            --red-alert: #D92D20;
+            --orange-alert: #FF6B00;
+            --gold-star: #FBBF24;
+            --gold-accent: #FBBF24;
+
+            --font-title: 'Syne', sans-serif;
+            --font-body: 'DM Sans', sans-serif;
+            --font-forbes: 'DM Sans', sans-serif;
+            --font-tech: 'Oswald', sans-serif;
+            --font-la: 'Playfair Display', serif;
+
+            --radius-pill: 9999px;
+            --radius-card: 24px;
+
+            --spacing-sm: 8px;
+            --spacing-md: 16px;
+            --spacing-lg: 24px;
+            --safe-top: max(env(safe-area-inset-top), 0px);
+            --safe-right: max(env(safe-area-inset-right), 0px);
+            --safe-bottom: max(env(safe-area-inset-bottom), 0px);
+            --safe-left: max(env(safe-area-inset-left), 0px);
+        }
+
+        /* =========================================
+           2. BASE & RESET
+           ========================================= */
+        * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; tap-highlight-color: transparent; outline: none; }
+        button, [onclick], label { user-select: none; -webkit-user-select: none; }
+
+        body {
+            background-color: #000;
+            color: var(--white-pure);
+            font-family: var(--font-body);
+            display: flex; justify-content: center; align-items: center;
+            min-height: 100vh;
+            min-height: 100dvh;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        .app-container {
+            width: 100%; max-width: 390px; height: 100vh; height: 100dvh; max-height: 844px;
+            background-color: var(--bg-main);
+            position: relative; overflow: hidden;
+            box-shadow: 0 0 50px rgba(0,0,0,0.8);
+            border-radius: 40px; border: 8px solid #1a1a2e;
+            display: flex; flex-direction: column;
+        }
+        html.is-native .app-container,
+        html.capacitor-native .app-container,
+        html.capacitor-android .app-container,
+        body.capacitor-native .app-container,
+        body.capacitor-android .app-container {
+            max-width: 100% !important; max-height: 100% !important;
+            border-radius: 0 !important; border: none !important;
+            box-shadow: none !important;
+        }
+
+        /* =========================================
+           3. ESTRUTURA GLOBAL E ANIMAÇÕES
+           ========================================= */
+        /* Fundo Dinâmico Aurora e Estrelas */
+        #global-aurora-bg {
+            position: absolute; top: 0; left: 0; right: 0; bottom: 0; z-index: 0;
+            background-image: radial-gradient(125% 125% at 50% 0%, #020617 50%, #13FFAA);
+            opacity: 0.5;
+            transition: opacity 2s ease;
+        }
+        #global-stars-canvas {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 1; pointer-events: none;
+        }
+
+        #app-root {
+            position: relative; z-index: 10; width: 100%; height: 100%;
+            display: flex; flex-direction: column;
+            overflow-y: auto; overflow-x: hidden;
+            -ms-overflow-style: none; scrollbar-width: none;
+        }
+        #app-root::-webkit-scrollbar { display: none; }
+
+        .screen-wrapper {
+            width: 100%; min-height: 100%; display: flex; flex-direction: column;
+        }
+
+        .content-wrapper { padding: calc(32px + var(--safe-top)) calc(var(--spacing-lg) + var(--safe-right)) calc(32px + var(--safe-bottom)) calc(var(--spacing-lg) + var(--safe-left)); flex: 1; }
+
+        .progress-bar-container {
+            position: absolute; top: 0; left: 0; right: 0; height: 4px;
+            background-color: rgba(255, 255, 255, 0.08); z-index: 20;
+            opacity: 0; transition: opacity 0.3s ease;
+        }
+        .progress-bar-container.show { opacity: 1; }
+        .progress-fill {
+            height: 100%; width: 0%; border-radius: 0 4px 4px 0;
+            background: linear-gradient(90deg, var(--blue-highlight), var(--cyan-accent));
+            box-shadow: 0 0 8px rgba(0, 212, 255, 0.5); transition: width 0.4s ease-out;
+        }
+
+        .animate-in {
+            opacity: 0; transform: translateY(20px);
+            animation: fadeSlideUp 0.8s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+            animation-delay: calc(var(--delay, 0) * 0.15s);
+        }
+        @keyframes fadeSlideUp { to { opacity: 1; transform: translateY(0); } }
+
+        /* Transições de tela */
+        .fade-in { animation: fadeIn 400ms ease forwards; }
+        .slide-in-right { animation: slideInRight 300ms cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+        .slide-out-left { animation: slideOutLeft 300ms cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+        .slide-in-left { animation: slideInLeft 300ms cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+        .slide-out-right { animation: slideOutRight 300ms cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+        @keyframes slideInRight { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+        @keyframes slideOutLeft { from { transform: translateX(0); opacity: 1; } to { transform: translateX(-50%); opacity: 0; } }
+        @keyframes slideInLeft { from { transform: translateX(-100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+        @keyframes slideOutRight { from { transform: translateX(0); opacity: 1; } to { transform: translateX(50%); opacity: 0; } }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+        /* Tipografia Comum */
+        .headline { font-family: var(--font-title); font-size: clamp(30px, 8vw, 36px); font-weight: 800; color: var(--white-pure); line-height: 1.1; margin-bottom: 16px; letter-spacing: -1px; overflow-wrap: anywhere; word-break: break-word; }
+        .subtitle { font-size: 16px; color: var(--text-secondary); font-weight: 400; line-height: 1.5; opacity: 0.9; margin-bottom: 24px;}
+        .page-title { font-family: var(--font-title); font-size: clamp(24px, 7vw, 28px); font-weight: 800; line-height: 1.1; letter-spacing: -1px; margin-bottom: 24px; text-align: center; overflow-wrap: anywhere; word-break: break-word; }
+        .section-label { font-size: 14px; color: var(--text-secondary); font-weight: 700; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 16px; }
+
+        /* Botões */
+        .btn-primary, .btn-gradient, .btn-gold, .btn-carousel {
+            display: flex; align-items: center; justify-content: center; width: 100%;
+            padding: 18px 24px; border-radius: var(--radius-pill); font-family: var(--font-body);
+            font-size: 16px; font-weight: 700; border: none; cursor: pointer;
+            transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.3s;
+        }
+        .btn-primary { background-color: var(--white-pure); color: var(--bg-main); box-shadow: 0 4px 20px rgba(255, 255, 255, 0.15); }
+        .btn-gradient { background: linear-gradient(135deg, var(--blue-highlight) 0%, #8A2BE2 100%); color: var(--white-pure); box-shadow: 0 8px 25px rgba(138, 43, 226, 0.4); }
+        .btn-gold { background: linear-gradient(135deg, var(--gold-accent) 0%, var(--orange-alert) 100%); color: #4A1D00; box-shadow: 0 8px 30px rgba(255, 107, 0, 0.4); }
+        .btn-carousel { background-color: var(--white-pure); color: #B91C1C; box-shadow: 0 4px 20px rgba(0, 0, 0, 0.2); }
+        .btn-primary:active, .btn-gradient:active, .btn-gold:active, .btn-carousel:active { transform: scale(0.96); }
+        
+        /* =========================================
+           3.1 STAR BORDER BUTTON ANIMATION
+           ========================================= */
+        .btn-star-border {
+            position: relative; overflow: hidden; width: 100%; border: none;
+            padding: 1px; background: transparent; border-radius: var(--radius-pill);
+            cursor: pointer; transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+            display: block;
+        }
+        .btn-star-border:active { transform: scale(0.96); }
+        
+        .btn-star-border .border-gradient-bottom {
+            position: absolute; width: 300%; height: 50%; opacity: 0.7; bottom: -12px; right: -250%;
+            border-radius: 50%; animation: star-movement-bottom linear infinite alternate; z-index: 0;
+        }
+        
+        .btn-star-border .border-gradient-top {
+            position: absolute; opacity: 0.7; width: 300%; height: 50%; top: -12px; left: -250%;
+            border-radius: 50%; animation: star-movement-top linear infinite alternate; z-index: 0;
+        }
+        
+        .btn-star-border .inner-content {
+            position: relative; background: var(--bg-main); color: var(--white-pure);
+            font-family: var(--font-body); font-size: 16px; font-weight: 700; text-align: center;
+            padding: 18px 24px; border-radius: var(--radius-pill); z-index: 1;
+            display: flex; justify-content: center; align-items: center; width: 100%; height: 100%;
+            box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+        }
+        
+        @keyframes star-movement-bottom {
+            0% { transform: translate(0%, 0%); opacity: 1; }
+            100% { transform: translate(-100%, 0%); opacity: 0; }
+        }
+        @keyframes star-movement-top {
+            0% { transform: translate(0%, 0%); opacity: 1; }
+            100% { transform: translate(100%, 0%); opacity: 0; }
+        }
+
+        /* =========================================
+           3.2 TEMA MÍSTICO (ROXO PROFUNDO)
+           ========================================= */
+        .theme-mystic {
+            /* Altera os destaques de azul/ciano para tons roxos */
+            --blue-highlight: #9333EA; /* Purple 600 */
+            --cyan-accent: #C084FC;    /* Purple 400 */
+        }
+        .theme-mystic .plan-card:not(.selected):hover { border-color: rgba(192, 132, 252, 0.4); background: rgba(255, 255, 255, 0.06); }
+        .theme-mystic .plan-card.selected { background: rgba(147, 51, 234, 0.1); border-color: var(--blue-highlight); box-shadow: 0 0 30px rgba(147, 51, 234, 0.25); }
+        .theme-mystic .radio-circle { border-color: rgba(255, 255, 255, 0.3); }
+        .theme-mystic .plan-card.selected .radio-circle { border-color: var(--blue-highlight); }
+        .theme-mystic .calendar-icon { background: rgba(147, 51, 234, 0.15) !important; }
+
+        /* =========================================
+           4. TELA INICIAL (LANDING)
+           ========================================= */
+        .logo { font-family: var(--font-title); font-size: 24px; font-weight: 800; letter-spacing: -0.5px; margin-bottom: 32px; }
+        .logo span { color: var(--blue-highlight); }
+        .rating-container { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; }
+        .stars { color: #FBBF24; font-size: 14px; letter-spacing: 2px; }
+        .rating-text { font-size: 13px; color: var(--text-secondary); font-weight: 500; }
+
+        /* =========================================
+           5. COMPONENTES DO QUIZ E FORMULÁRIO
+           ========================================= */
+        .quiz-header { display: flex; justify-content: space-between; align-items: center; margin-top: 16px; margin-bottom: 32px; }
+        .header-btn { background: none; border: none; color: var(--text-secondary); font-size: 14px; font-weight: 600; cursor: pointer; transition: color 0.2s; }
+        .header-btn:hover { color: var(--white-pure); }
+        .progress-label { font-size: 13px; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 1px; font-weight: 700; margin-bottom: 12px; text-align: center; }
+        .question-text { font-family: var(--font-title); font-size: clamp(22px, 6.6vw, 26px); font-weight: 700; line-height: 1.18; text-align: center; margin-bottom: 28px; overflow-wrap: anywhere; word-break: break-word; }
+        .options-container { display: flex; flex-direction: column; gap: 12px; flex: 1 1 auto; min-height: 0; overflow-y: auto; -ms-overflow-style: none; scrollbar-width: none; padding-bottom: 4px; }
+        .option-card { background: rgba(255, 255, 255, 0.04); backdrop-filter: blur(10px); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: var(--radius-pill); padding: 18px 20px; font-size: 15px; font-weight: 500; color: var(--white-pure); cursor: pointer; display: flex; justify-content: space-between; align-items: center; transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease; position: relative; overflow: hidden; isolation: isolate; box-shadow: inset 0 0 0 1px rgba(255,255,255,0.02); }
+        .option-card::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity 0.2s ease, box-shadow 0.2s ease; }
+        .option-card.selected { background: rgba(61, 139, 255, 0.12); border-color: rgba(61, 139, 255, 0.9); box-shadow: 0 10px 22px rgba(3, 8, 24, 0.18), inset 0 0 0 1px rgba(61, 139, 255, 0.16); }
+        .option-card.selected::after { opacity: 1; box-shadow: inset 0 0 0 1px rgba(125, 186, 255, 0.28), inset 0 0 26px rgba(61, 139, 255, 0.18); }
+        @keyframes pulseDanger { 0% { box-shadow: 0 0 10px rgba(217, 45, 32, 0.3); } 50% { box-shadow: 0 0 25px rgba(217, 45, 32, 0.6); } 100% { box-shadow: 0 0 10px rgba(217, 45, 32, 0.3); } }
+        .option-card.selected-danger { background: rgba(217, 45, 32, 0.1); border-color: var(--red-alert); animation: pulseDanger 1.5s infinite; }
+        
+        .check-icon { width: 20px; height: 20px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.2); display: flex; align-items: center; justify-content: center; transition: all 0.2s; }
+        .option-card.selected .check-icon { background-color: var(--blue-highlight); border-color: var(--blue-highlight); }
+        .option-card.selected-danger .check-icon { background-color: var(--red-alert); border-color: var(--red-alert); }
+        .check-icon svg { width: 12px; height: 12px; fill: none; stroke: white; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; opacity: 0; transform: scale(0.5); transition: all 0.2s; }
+        .option-card.selected .check-icon svg, .option-card.selected-danger .check-icon svg { opacity: 1; transform: scale(1); }
+        
+        .options-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; width: 100%; }
+        .option-card-grid { flex-direction: column; justify-content: center; text-align: center; padding: 24px 16px; position: relative; }
+        .option-card-grid .check-icon { position: absolute; top: 12px; right: 12px; }
+        .option-card-grid.full-width { grid-column: span 2; flex-direction: row; justify-content: space-between; padding: 18px 20px; text-align: left; }
+        .option-card-grid.full-width .check-icon { position: static; }
+        .icon-large { font-size: 32px; margin-bottom: 12px; line-height: 1; }
+        
+        .footer-actions { margin-top: 14px; display: flex; flex-direction: column; gap: 16px; min-height: 72px; justify-content: flex-end; flex-shrink: 0; }
+        .btn-skip { background: none; border: none; color: var(--text-secondary); font-size: 14px; font-weight: 500; text-align: center; width: 100%; cursor: pointer; padding: 12px; text-decoration: underline; text-underline-offset: 4px; }
+        #btn-continue { display: none; }
+        #btn-continue.show { display: block; animation: slideUpBtn 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+        @keyframes slideUpBtn { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+
+        /* Inputs Identity */
+        .input-group { position: relative; margin-bottom: 24px; width: 100%; }
+        .input-icon { position: absolute; left: 16px; top: 50%; transform: translateY(-50%); color: var(--text-secondary); pointer-events: none; transition: color 0.3s; display: flex; align-items: center; justify-content: center; z-index: 2; }
+        .glass-input { width: 100%; background: rgba(255, 255, 255, 0.04); backdrop-filter: blur(10px); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 16px; padding: 18px 16px 18px 48px; color: var(--white-pure); font-family: var(--font-body); font-size: 16px; transition: all 0.3s ease; outline: none; }
+        .glass-input:focus { border-color: rgba(61, 139, 255, 0.3); background: rgba(255, 255, 255, 0.08); }
+        .glass-input:focus ~ .input-icon { color: var(--blue-highlight); }
+        .floating-label { position: absolute; left: 48px; top: 50%; transform: translateY(-50%); color: var(--text-secondary); font-size: 16px; pointer-events: none; transition: all 0.2s ease; z-index: 1; }
+        .glass-input:focus ~ .floating-label, .glass-input:not(:placeholder-shown) ~ .floating-label { top: 0; left: 16px; font-size: 12px; background-color: var(--bg-main); padding: 0 4px; color: var(--blue-highlight); transform: translateY(-50%); }
+        .error-message { color: var(--red-alert); font-size: 12px; margin-top: 6px; margin-left: 16px; display: none; opacity: 0.8; }
+        .input-group.error .glass-input { border-color: var(--red-alert); }
+        .input-group.error .error-message { display: block; }
+        #btn-submit-identity { opacity: 0.4; pointer-events: none; }
+        #btn-submit-identity.ready { opacity: 1; pointer-events: auto; animation: pulseBtn 2s infinite; }
+        @keyframes pulseBtn { 0% { box-shadow: 0 0 10px rgba(138, 43, 226, 0.3); } 50% { box-shadow: 0 0 25px rgba(61, 139, 255, 0.5); } 100% { box-shadow: 0 0 10px rgba(138, 43, 226, 0.3); } }
+
+        /* =========================================
+           6. TELA DE SINTOMAS & DIAGNÓSTICO
+           ========================================= */
+        .alert-banner {
+            background: rgba(255, 107, 0, 0.08);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 107, 0, 0.25);
+            color: rgba(255, 255, 255, 0.9);
+            padding: 16px 20px;
+            border-radius: 20px;
+            margin: 24px 24px 0 24px;
+            display: flex;
+            gap: 16px;
+            align-items: center;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3), inset 0 0 20px rgba(255, 107, 0, 0.05);
+            z-index: 5;
+        }
+        .alert-banner .alert-icon {
+            width: 36px; height: 36px; border-radius: 50%;
+            background: rgba(255, 107, 0, 0.15); border: 1px solid rgba(255, 107, 0, 0.3);
+            display: flex; align-items: center; justify-content: center; color: var(--orange-alert); flex-shrink: 0;
+        }
+        .alert-banner .alert-text {
+            font-size: 13px; line-height: 1.5; font-weight: 500;
+        }
+        .symptoms-scroll-area { flex: 1; overflow-y: auto; padding: 0 var(--spacing-lg) 32px var(--spacing-lg); -ms-overflow-style: none; scrollbar-width: none; }
+        .symptom-category { font-size: 13px; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 1px; font-weight: 700; margin: 24px 0 12px 0; display: flex; align-items: center; gap: 8px; }
+        .symptom-category::after { content: ''; flex: 1; height: 1px; background-color: rgba(255,255,255,0.05); }
+        .symptom-card { background: rgba(255, 255, 255, 0.04); backdrop-filter: blur(10px); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 16px; padding: 16px 20px; margin-bottom: 8px; font-size: 15px; font-weight: 500; cursor: pointer; display: flex; justify-content: space-between; align-items: center; transition: all 0.2s; }
+        .symptom-card.selected { border-color: #D97316; background: rgba(217, 115, 22, 0.1); box-shadow: 0 0 15px rgba(217, 115, 22, 0.3); transform: scale(1.02); }
+        .symptom-card .check-icon { width: 20px; height: 20px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.2); display: flex; align-items: center; justify-content: center; }
+        .symptom-card.selected .check-icon { background-color: #D97316; border-color: #D97316; }
+        .fixed-footer-cta { padding: 16px var(--spacing-lg) 32px var(--spacing-lg); display: flex; flex-direction: column; gap: 12px; }
+
+        .diagnosis-icon { font-size: 40px; margin-bottom: 12px; display: inline-block; color: var(--blue-highlight); }
+        .chart-container-diag { display: flex; align-items: flex-end; justify-content: center; gap: 48px; height: 160px; margin: 32px 0 16px 0; border-bottom: 1px solid rgba(255, 255, 255,0.1); padding-bottom: 8px; }
+        .bar-wrapper { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 60px; height: 100%; }
+        .bar-track { display: flex; align-items: flex-end; justify-content: center; width: 100%; flex: 1; }
+        .bar-label { font-size: 14px; font-weight: 700; }
+        .bar-fill { width: 40px; border-radius: 6px 6px 0 0; animation: growBar 1s ease-out forwards; transform-origin: bottom; }
+        .bar-user { background: var(--red-alert); }
+        .bar-healthy { background: var(--green-success); }
+        @keyframes growBar { from { transform: scaleY(0); } to { transform: scaleY(1); }}
+        .distance-alert { text-align: center; color: var(--red-alert); font-weight: 700; font-size: 15px; margin-bottom: 32px; background: rgba(217, 45, 32, 0.1); padding: 12px; border-radius: 8px; border: 1px solid rgba(217, 45, 32, 0.2); }
+        .marker-card { background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(217, 45, 32, 0.3); border-radius: 12px; padding: 16px; display: flex; gap: 12px; margin-bottom: 8px; align-items: flex-start; }
+
+        /* =========================================
+           7. CARROSSEIS (DOR E SOLUÇÃO)
+           ========================================= */
+        .slider-viewport { flex: 1; width: 100%; min-height: 0; overflow: hidden; position: relative; z-index: 5; }
+        .carousel-track { display: flex; width: 100%; height: 100%; transition: transform 0.4s cubic-bezier(0.25, 1, 0.5, 1); will-change: transform; }
+        .slide { flex: 0 0 100%; width: 100%; height: 100%; display: flex; flex-direction: column; justify-content: flex-start; padding: calc(32px + var(--safe-top)) calc(24px + var(--safe-right)) 12px calc(24px + var(--safe-left)); overflow-y: auto; overflow-x: hidden; -ms-overflow-style: none; scrollbar-width: none; }
+        .slide::-webkit-scrollbar { display: none; }
+        .illustration { width: 100%; display: flex; justify-content: center; align-items: center; height: 200px; flex-shrink: 0; margin-bottom: 24px; position: relative; }
+        
+        .slide-svg { width: 100%; max-width: 220px; max-height: 220px; height: auto; overflow: hidden; }
+        .slide h2 { font-family: var(--font-title); font-size: clamp(24px, 8vw, 32px); font-weight: 800; line-height: 1.1; margin-bottom: 16px; text-align: center; overflow-wrap: break-word; word-wrap: break-word; hyphens: auto; }
+        
+        .slide p { font-size: 16px; line-height: 1.5; color: var(--text-secondary); text-align: center; max-width: 320px; margin: 0 auto; }
+        
+        .content-bottom { flex: 0 0 auto; padding: 24px 24px 40px 24px; display: flex; flex-direction: column; z-index: 10; }
+        .pagination { display: flex; justify-content: center; gap: 6px; margin-bottom: 24px; }
+        .dot { width: 6px; height: 6px; border-radius: 50%; background: rgba(255, 255, 255, 0.3); transition: all 0.3s ease; }
+        .dot.active { background: var(--white-pure); width: 20px; border-radius: 4px; box-shadow: 0 0 8px rgba(255,255,255,0.5); }
+
+        /* Circular Reveal Heading Animado (Solução Slide 1) */
+        .circular-reveal-wrapper {
+            position: relative; width: 220px; height: 220px; display: flex; align-items: center; justify-content: center;
+        }
+        .circular-reveal-center {
+            position: absolute; z-index: 10; width: 90px; height: 90px; border-radius: 50%;
+            background: rgba(61, 139, 255, 0.1); border: 1px solid rgba(0, 212, 255, 0.3);
+            display: flex; align-items: center; justify-content: center;
+            box-shadow: 0 0 30px rgba(0, 212, 255, 0.2), inset 0 0 15px rgba(0, 212, 255, 0.2);
+            backdrop-filter: blur(5px);
+        }
+        .circular-reveal-svg {
+            position: absolute; inset: 0; width: 100%; height: 100%;
+            animation: spinText 20s linear infinite;
+        }
+        .circular-reveal-text {
+            font-family: var(--font-title); font-size: 24px; font-weight: 800;
+            letter-spacing: 3px; text-transform: uppercase;
+        }
+        @keyframes spinText { 100% { transform: rotate(360deg); } }
+
+        /* Outras Ilustrações CSS */
+        .illus-flame { width: 80px; height: 80px; background: linear-gradient(135deg, var(--cyan-accent) 0%, var(--blue-highlight) 100%); border-radius: 50% 0 50% 50%; transform: rotate(-45deg); box-shadow: 0 0 20px rgba(0, 212, 255, 0.3); animation: flameFlicker 3s ease-in-out infinite alternate; position: relative; }
+        .illus-flame::after { content: ''; position: absolute; width: 40px; height: 40px; background: var(--bg-main); border-radius: 50% 0 50% 50%; bottom: 10px; left: 10px; }
+        @keyframes flameFlicker { 0% { transform: rotate(-45deg) scale(0.98); } 100% { transform: rotate(-45deg) scale(1.02); } }
+        .illus-chart { width: 160px; height: 100px; position: relative; display: flex; align-items: flex-end; gap: 16px; border-bottom: 2px solid rgba(255,255,255,0.2); padding-bottom: 8px;}
+        .chart-bar { width: 20px; background: linear-gradient(to top, var(--blue-highlight), var(--cyan-accent)); border-radius: 4px 4px 0 0; }
+        .cb-1 { height: 20%; animation: rise 1s ease forwards 0.2s; opacity: 0;} .cb-2 { height: 40%; animation: rise 1s ease forwards 0.4s; opacity: 0;} .cb-3 { height: 65%; animation: rise 1s ease forwards 0.6s; opacity: 0;} .cb-4 { height: 100%; box-shadow: 0 0 15px var(--cyan-accent); animation: rise 1s ease forwards 0.8s; opacity: 0;}
+        @keyframes rise { from { transform: scaleY(0); opacity: 0; transform-origin: bottom; } to { transform: scaleY(1); opacity: 1; transform-origin: bottom; } }
+        .illus-star { width: 90px; height: 90px; background: var(--cyan-accent); clip-path: polygon(50% 0%, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%); animation: spinSlow 10s linear infinite; }
+        .star-wrapper { filter: drop-shadow(0 0 20px rgba(0, 212, 255, 0.8)); }
+        @keyframes spinSlow { 100% { transform: rotate(360deg); } }
+        .benefits-list-mini { display: flex; flex-direction: column; gap: 12px; margin-top: 16px; width: 100%; max-width: 240px; margin-left: auto; margin-right: auto; }
+        .benefit-item-mini { display: flex; justify-content: space-between; align-items: center; background: rgba(255,255,255,0.05); padding: 12px 16px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.1); }
+        .benefit-item-mini span { font-weight: 700; color: var(--white-pure); font-size: 14px; }
+        .benefit-item-mini .up-arrow { color: var(--green-success); font-weight: bold; }
+
+        @media (max-width: 430px) {
+            .content-wrapper {
+                padding: calc(24px + var(--safe-top)) calc(20px + var(--safe-right)) calc(28px + var(--safe-bottom)) calc(20px + var(--safe-left));
+            }
+
+            .landing-content {
+                padding: calc(28px + var(--safe-top)) calc(20px + var(--safe-right)) calc(28px + var(--safe-bottom)) calc(20px + var(--safe-left)) !important;
+                justify-content: space-evenly !important;
+            }
+
+            .landing-content .logo {
+                font-size: clamp(40px, 12vw, 48px) !important;
+                margin-bottom: 20px !important;
+            }
+
+            .landing-content .subtitle {
+                margin-bottom: 32px !important;
+                max-width: 304px !important;
+                font-size: 17px !important;
+            }
+
+            .quiz-screen {
+                padding: calc(12px + var(--safe-top)) calc(18px + var(--safe-right)) calc(24px + var(--safe-bottom)) calc(18px + var(--safe-left)) !important;
+            }
+
+            .quiz-screen .quiz-header {
+                margin-top: 0;
+                margin-bottom: 18px;
+            }
+
+            .quiz-screen .progress-label {
+                margin-bottom: 10px;
+            }
+
+            .quiz-screen .question-text {
+                margin-bottom: 20px;
+            }
+
+            .quiz-screen .option-card {
+                padding: 16px 18px;
+            }
+
+            .quiz-screen .options-container {
+                gap: 10px;
+            }
+
+            .identity-screen {
+                padding: calc(28px + var(--safe-top)) calc(20px + var(--safe-right)) calc(24px + var(--safe-bottom)) calc(20px + var(--safe-left)) !important;
+            }
+
+            .identity-screen .headline {
+                font-size: clamp(30px, 9vw, 36px) !important;
+            }
+
+            .custom-plan-title {
+                max-width: 100%;
+                padding-right: 4px;
+            }
+
+            .solution-carousel .slide {
+                padding: calc(20px + var(--safe-top)) calc(20px + var(--safe-right)) 12px calc(20px + var(--safe-left));
+            }
+
+            .solution-carousel .illustration {
+                height: 156px;
+                margin-bottom: 18px;
+            }
+
+            .solution-carousel .slide h2 {
+                font-size: clamp(24px, 7.4vw, 30px);
+                margin-bottom: 12px;
+            }
+
+            .solution-carousel .benefits-list-mini {
+                max-width: 100%;
+                margin-top: 12px;
+                padding-bottom: 8px;
+            }
+
+            .solution-carousel .benefit-item-mini {
+                padding: 12px 14px;
+            }
+
+            .solution-carousel .content-bottom {
+                padding: 16px calc(20px + var(--safe-right)) calc(20px + var(--safe-bottom)) calc(20px + var(--safe-left));
+            }
+        }
+
+        /* =========================================
+           8. PROVA SOCIAL
+           ========================================= */
+        .media-logos { display: flex; justify-content: space-between; align-items: center; opacity: 0.7; margin-bottom: 48px;}
+        .logo-forbes { font-family: var(--font-forbes); font-weight: 800; font-size: 20px; letter-spacing: 1px; text-transform: uppercase; }
+        .logo-tech { font-family: var(--font-tech); font-weight: 600; font-size: 22px; text-transform: uppercase; line-height: 0.9; text-align: left;}
+        .logo-tech span { display: block; font-size: 14px; letter-spacing: 2px; color: var(--cyan-accent); }
+        .logo-la { font-family: var(--font-la); font-style: italic; font-weight: 700; font-size: 22px; letter-spacing: -0.5px; }
+
+        .chart-container { width: 100%; position: relative; margin-bottom: 16px; }
+        .chart-svg { width: 100%; height: auto; overflow: visible; }
+        @keyframes drawChart { to { stroke-dashoffset: 0; } }
+        .line-reboot { stroke-dasharray: 400; stroke-dashoffset: 400; animation: drawChart 2.5s ease-out forwards 0.5s; }
+        .line-alone { stroke-dasharray: 400; stroke-dashoffset: 400; animation: drawChart 2.5s ease-out forwards 0.5s; }
+        .chart-legend { display: flex; justify-content: center; gap: 24px; margin-top: 16px; margin-bottom: 48px;}
+        .legend-item { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-secondary); font-weight: 500;}
+        .legend-color { width: 12px; height: 12px; border-radius: 3px; }
+
+        /* MARQUEE INFINITO (FEEDBACKS) */
+        .marquee-wrapper { 
+            position: relative; display: flex; overflow: hidden; user-select: none; 
+            padding-bottom: 24px; margin-left: calc(var(--spacing-lg) * -1); margin-right: calc(var(--spacing-lg) * -1);
+            --duration: 40s; --gap: 16px; gap: var(--gap); 
+        }
+        .marquee-wrapper:hover .marquee-content { animation-play-state: paused; }
+        .marquee-content { 
+            flex-shrink: 0; display: flex; justify-content: space-around; gap: var(--gap); min-width: 100%; 
+            animation: scroll-marquee var(--duration) linear infinite; 
+        }
+        @keyframes scroll-marquee { 
+            from { transform: translateX(0); } 
+            to { transform: translateX(calc(-100% - var(--gap))); } 
+        }
+        
+        .glass-card { 
+            width: 280px; flex-shrink: 0; background: rgba(255, 255, 255, 0.04); backdrop-filter: blur(12px); 
+            border: 1px solid rgba(255, 255, 255, 0.08); border-radius: var(--radius-card); padding: 24px; 
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2); 
+        }
+        .user-info { display: flex; align-items: center; gap: 12px; }
+        .avatar { width: 40px; height: 40px; border-radius: 50%; background: linear-gradient(135deg, rgba(255,255,255,0.1), rgba(255,255,255,0.05)); border: 1px solid rgba(255,255,255,0.2); display: flex; justify-content: center; align-items: center; font-family: var(--font-title); font-weight: 700; font-size: 18px; color: var(--cyan-accent); }
+        .risk-tag { display: inline-block; padding: 4px 10px; border-radius: 8px; background: rgba(217, 45, 32, 0.15); border: 1px solid rgba(217, 45, 32, 0.3); color: #FF8A80; font-size: 10px; font-weight: 700; text-transform: uppercase; margin-bottom: 16px; }
+        .testimonial-text { font-size: 15px; line-height: 1.5; opacity: 0.9; font-style: italic; }
+        .testimonial-text::before { content: '"'; color: var(--cyan-accent); font-family: var(--font-title); font-size: 24px; line-height: 0; margin-right: 4px; vertical-align: bottom;}
+
+        /* =========================================
+           9. PLANO PREVIEW (3D PIN ANIMATION)
+           ========================================= */
+        .pin-wrapper {
+            position: relative; width: 100%; height: 350px; display: flex; align-items: center;
+            justify-content: center; cursor: pointer; z-index: 50; margin-bottom: 32px;
+            perspective: 1000px;
+        }
+        
+        .pin-card {
+            background: #06091A; border: 1px solid rgba(255,255,255,0.15); border-radius: 24px;
+            padding: 24px; transform: translateY(0) scale(1);
+            transition: transform 0.5s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.5s, box-shadow 0.5s;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.6); position: relative; z-index: 50;
+            display: flex; justify-content: center; align-items: center; overflow: hidden; width: 280px; height: 160px;
+        }
+        .pin-wrapper:hover .pin-card, .pin-wrapper:active .pin-card {
+            transform: translateY(-20px) rotateX(40deg) scale(0.85);
+            /* Tema Místico já altera as cores ao hover no .theme-mystic abaixo */
+        }
+        
+        .pin-perspective-fx {
+            position: absolute; pointer-events: none; width: 100%; height: 100%;
+            left: 0; top: 0; display: flex;
+            align-items: center; justify-content: center; opacity: 0;
+            transition: opacity 0.5s cubic-bezier(0.16, 1, 0.3, 1); z-index: 40;
+        }
+        .pin-wrapper:hover .pin-perspective-fx, .pin-wrapper:active .pin-perspective-fx {
+            opacity: 1;
+        }
+        
+        .pin-top-badge {
+            position: absolute; top: 20px; left: 0; right: 0; display: flex; justify-content: center;
+        }
+        .pin-top-badge-inner {
+            position: relative; background: #09090b; border-radius: 9999px; padding: 4px 16px;
+            font-size: 12px; font-weight: 700; color: white; border: 1px solid rgba(255,255,255,0.1); z-index: 10;
+        }
+        .pin-top-badge-glow {
+            position: absolute; bottom: 0; left: 18px; height: 1px; width: calc(100% - 36px);
+            background: linear-gradient(90deg, rgba(192, 132, 252, 0) 0%, rgba(192, 132, 252, 0.9) 50%, rgba(192, 132, 252, 0) 100%);
+            opacity: 0.4; transition: opacity 0.5s;
+        }
+        
+        .pin-ring-container {
+            position: absolute; left: 50%; top: 50%;
+            transform: translate(-50%, -50%) rotateX(70deg); 
+            width: 180px; height: 180px;
+        }
+        .pin-ring {
+            position: absolute; left: 50%; top: 50%; width: 100%; height: 100%;
+            border-radius: 50%; background: rgba(192, 132, 252, 0.08); box-shadow: 0 8px 16px rgba(0,0,0,0.4);
+            transform: translate(-50%, -50%) scale(0); opacity: 0; animation: pinPulse 6s infinite;
+        }
+        .pin-ring:nth-child(2) { animation-delay: 2s; }
+        .pin-ring:nth-child(3) { animation-delay: 4s; }
+        
+        @keyframes pinPulse {
+            0% { transform: translate(-50%, -50%) scale(0); opacity: 0; }
+            5% { opacity: 1; }
+            50% { opacity: 0.5; }
+            100% { transform: translate(-50%, -50%) scale(1); opacity: 0; }
+        }
+        
+        .pin-line-container {
+            position: absolute; right: 50%; bottom: 50%; transform: translateY(14px);
+        }
+        .pin-line {
+            width: 1px; height: 80px; background: linear-gradient(to bottom, transparent, var(--cyan-accent));
+            position: absolute; bottom: 0; right: 0; transition: height 0.5s;
+        }
+        .pin-wrapper:hover .pin-line, .pin-wrapper:active .pin-line { height: 160px; }
+        .pin-line.blur { filter: blur(2px); }
+        
+        .pin-dot {
+            width: 4px; height: 4px; border-radius: 50%; background: var(--cyan-accent);
+            position: absolute; bottom: -4px; right: -1.5px; z-index: 40;
+        }
+        .pin-dot.blur { filter: blur(3px); }
+        .pin-dot.small { width: 2px; height: 2px; right: -0.5px; background: #e9d5ff; } /* Roxo claro */
+
+        /* =========================================
+           10. PLANO PERSONALIZADO
+           ========================================= */
+        .diagnostic-badge { display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: var(--radius-pill); background: rgba(255, 107, 0, 0.15); border: 1px solid rgba(255, 107, 0, 0.3); color: var(--orange-alert); font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 32px; }
+        .diagnostic-badge .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--orange-alert); box-shadow: 0 0 8px var(--orange-alert); }
+        .target-date-card { background: rgba(255, 255, 255, 0.04); backdrop-filter: blur(12px); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: var(--radius-card); padding: 24px; margin-bottom: 32px; display: flex; align-items: center; gap: 16px; position: relative; overflow: hidden; }
+        .target-date-card::before { content: ''; position: absolute; top: 0; left: 0; width: 4px; height: 100%; background: linear-gradient(to bottom, var(--blue-highlight), var(--cyan-accent)); }
+        .calendar-icon { width: 48px; height: 48px; border-radius: 12px; display: flex; justify-content: center; align-items: center; color: var(--cyan-accent); flex-shrink: 0; }
+        
+        .transformations-list { display: flex; flex-direction: column; gap: 12px; margin-bottom: 40px; }
+        .transform-item { display: flex; align-items: center; gap: 12px; background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.08); padding: 16px; border-radius: 16px; font-size: 15px; font-weight: 500; }
+        .transform-item .arrow { color: var(--green-success); font-weight: 800; font-size: 18px; line-height: 1; }
+
+        .roadmap-track { display: flex; gap: 16px; padding: 0 var(--spacing-lg) 24px var(--spacing-lg); overflow-x: auto; scroll-snap-type: x mandatory; -ms-overflow-style: none; scrollbar-width: none; margin-left: calc(var(--spacing-lg) * -1); margin-right: calc(var(--spacing-lg) * -1); margin-bottom: 32px;}
+        .roadmap-track::-webkit-scrollbar { display: none; }
+        .roadmap-card { flex: 0 0 160px; scroll-snap-align: start; background: rgba(138, 43, 226, 0.05); backdrop-filter: blur(10px); border: 1px solid rgba(138, 43, 226, 0.3); border-radius: 20px; padding: 20px 16px; display: flex; flex-direction: column; justify-content: space-between; min-height: 140px; }
+        .day-label { font-family: var(--font-title); font-size: 12px; color: #D1A3FF; text-transform: uppercase; font-weight: 700; margin-bottom: 8px; }
+
+        /* =========================================
+           11. CHECKOUT (ESCOLHA DE PLANO)
+           ========================================= */
+        .urgency-banner { position: sticky; top: 0; z-index: 50; background: rgba(6, 9, 26, 0.9); backdrop-filter: blur(10px); border-bottom: 1px solid rgba(255, 255, 255, 0.1); padding: 16px var(--spacing-lg); text-align: center; }
+        .urgency-title { font-size: 14px; font-weight: 700; color: var(--gold-accent); margin-bottom: 4px; display: flex; align-items: center; justify-content: center; gap: 6px; }
+        .urgency-timer { font-family: var(--font-title); font-size: 20px; font-weight: 800; color: var(--white-pure); margin-bottom: 4px; transition: color 0.3s;}
+        .timer-danger { color: #FF4D4D !important; animation: pulseRed 1s infinite; }
+        @keyframes pulseRed { 0%, 100% { opacity: 1; text-shadow: 0 0 10px rgba(255,77,77,0.8); } 50% { opacity: 0.6; text-shadow: none; } }
+
+        .plan-card { background: rgba(255, 255, 255, 0.04); border: 2px solid rgba(255, 255, 255, 0.1); border-radius: var(--radius-card); padding: 24px 20px; cursor: pointer; position: relative; margin-bottom: 16px; transition: all 0.3s ease; }
+        .radio-circle { width: 24px; height: 24px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.3); display: flex; justify-content: center; align-items: center; transition: all 0.3s; }
+        .radio-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--blue-highlight); transform: scale(0); transition: transform 0.3s; }
+        .plan-card.selected .radio-dot { transform: scale(1); }
+        
+        /* Tema Normal do Paywall */
+        .plan-card:not(.selected):hover { border-color: rgba(0, 212, 255, 0.4); background: rgba(255, 255, 255, 0.06); }
+        .plan-card.selected { background: rgba(61, 139, 255, 0.1); border-color: var(--blue-highlight); box-shadow: 0 0 30px rgba(61, 139, 255, 0.25); transform: scale(1.02); }
+        .plan-card.selected .radio-circle { border-color: var(--blue-highlight); }
+        
+        .plan-badge { font-size: 11px; font-weight: 800; text-transform: uppercase; padding: 4px 10px; border-radius: var(--radius-pill); }
+        .badge-green { background: rgba(39, 174, 96, 0.15); color: var(--green-success); border: 1px solid rgba(39, 174, 96, 0.3); }
+        .badge-gold { background: rgba(251, 191, 36, 0.15); color: var(--gold-accent); border: 1px solid rgba(251, 191, 36, 0.3); }
+        
+        .plan-price-main { font-family: var(--font-title); font-size: 28px; font-weight: 800; margin: 12px 0 4px 0; }
+        .plan-price-main span { font-size: 16px; font-weight: 600; color: var(--text-secondary); }
+        .plan-savings { font-size: 13px; font-weight: 700; color: var(--green-success); }
+        .price-strikethrough { text-decoration: line-through; opacity: 0.5; margin-right: 6px; font-weight: 400; color: var(--text-secondary); }
+
+        .benefits-list { display: flex; flex-direction: column; gap: 14px; margin-bottom: 40px; }
+        .benefit-item { display: flex; align-items: center; gap: 12px; font-size: 15px; font-weight: 500; }
+        .benefit-icon { width: 24px; height: 24px; border-radius: 50%; background: rgba(39, 174, 96, 0.15); color: var(--green-success); display: flex; justify-content: center; align-items: center; font-size: 12px; font-weight: 800; }
+
+        /* LOADING SPINNER E TELA CENTRALIZADA */
+        .center-screen { display: flex; flex-direction: column; justify-content: center; align-items: center; height: 100%; text-align: center; }
+        .loading-circle-container { position: relative; width: 160px; height: 160px; display: flex; justify-content: center; align-items: center; margin-bottom: 24px; }
+        .loading-circle { position: absolute; top: 0; left: 0; width: 100%; height: 100%; border-radius: 50%; background: conic-gradient(var(--cyan-accent) 0%, var(--blue-highlight) 0%, rgba(61,139,255,0.15) 0%); box-shadow: 0 0 30px rgba(0, 212, 255, 0.2); }
+        .loading-circle-inner { position: absolute; width: 144px; height: 144px; background-color: var(--bg-main); border-radius: 50%; z-index: 1; }
+        .loading-percentage { position: relative; z-index: 2; font-family: var(--font-title); font-size: 32px; font-weight: 800; color: var(--white-pure); }
+        .check-list { text-align: left; width: 100%; max-width: 280px; display: flex; flex-direction: column; gap: 12px; }
+        .check-item { font-size: 14px; display: flex; align-items: center; gap: 8px; opacity: 0; transform: translateY(10px); transition: all 0.4s; }
+        .check-item.visible { opacity: 1; transform: translateY(0); }
+
+        /* =========================================
+           12. DEMO PANEL (DEV TOOLS)
+           ========================================= */
+        #demo-fab {
+            position: absolute; bottom: 20px; right: 20px; z-index: 1000;
+            background: rgba(255, 255, 255, 0.1); backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.2); border-radius: 24px;
+            color: var(--white-pure); font-size: 14px; font-weight: 700; padding: 10px 16px;
+            cursor: pointer; box-shadow: 0 4px 20px rgba(0,0,0,0.5); transition: all 0.2s;
+            display: flex; align-items: center; gap: 6px;
+        }
+        #demo-fab:hover { background: rgba(255, 255, 255, 0.2); transform: scale(1.05); }
+        
+        #demo-overlay {
+            position: absolute; top: 0; left: 0; right: 0; bottom: 0; z-index: 1001;
+            background: rgba(6, 9, 26, 0.85); backdrop-filter: blur(20px);
+            display: flex; flex-direction: column; padding: 40px 24px;
+            transform: translateY(100%); transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        #demo-overlay.open { transform: translateY(0); }
+        
+        .demo-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; }
+        .demo-header h3 { font-family: var(--font-title); font-size: 20px; color: var(--gold-accent); }
+        .demo-header button { background: none; border: none; color: white; font-size: 32px; cursor: pointer; line-height: 1; opacity: 0.7; }
+        .demo-header button:hover { opacity: 1; }
+        
+        .demo-menu-list { display: flex; flex-direction: column; gap: 10px; overflow-y: auto; -ms-overflow-style: none; scrollbar-width: none; padding-bottom: 40px; }
+        .demo-menu-list::-webkit-scrollbar { display: none; }
+        .demo-menu-list button {
+            background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1);
+            color: white; padding: 16px; border-radius: 12px; font-family: var(--font-body); font-size: 14px; font-weight: 500;
+            text-align: left; cursor: pointer; transition: all 0.2s; display: flex; justify-content: space-between;
+        }
+        .demo-menu-list button:active { transform: scale(0.98); background: rgba(255,255,255,0.1); }
+        .demo-menu-list button::after { content: "→"; opacity: 0.5; }
+
+    </style>
+</head>
+<body>
+<script>
+  if (window.Capacitor && window.Capacitor.isNativePlatform()) {
+    document.documentElement.classList.add('is-native');
+  }
+</script>
+
+<div class="app-container" id="app-container">
+    
+    <!-- GLOBAL AURORA BACKGROUND & STARS -->
+    <div id="global-aurora-bg"></div>
+    <canvas id="global-stars-canvas"></canvas>
+
+    <div class="progress-bar-container" id="progress-container">
+        <div class="progress-fill" id="main-progress"></div>
+    </div>
+    
+    <div id="app-root"></div>
+
+    <!-- DEMO PANEL -->
+    <button id="demo-fab" onclick="toggleDemoMenu()">⚡ Demo</button>
+    <div id="demo-overlay">
+        <div class="demo-header">
+            <h3>Menu de Teste</h3>
+            <button onclick="toggleDemoMenu()">×</button>
+        </div>
+        <div class="demo-menu-list">
+            <button onclick="jumpToScreen('landing')">1. Landing Page</button>
+            <button onclick="jumpToScreen('quiz', 5)">2. Quiz (Pergunta 6)</button>
+            <button onclick="jumpToScreen('quiz', 12)">2. Quiz (Pergunta 13 - Final)</button>
+            <button onclick="jumpToScreen('loading')">3. Loading Análise</button>
+            <button onclick="jumpToScreen('identity')">4. Identidade (Form)</button>
+            <button onclick="jumpToScreen('symptoms')">5. Sintomas</button>
+            <button onclick="jumpToScreen('diagnostico')">6. Diagnóstico (Result)</button>
+            <button onclick="jumpToScreen('carousel-pain')">7. Carrossel Dor (Vermelho)</button>
+            <button onclick="jumpToScreen('carousel-solution')">8. Carrossel Solução (Azul)</button>
+            <button onclick="jumpToScreen('social-proof')">9. Prova Social (Authority)</button>
+            <button onclick="jumpToScreen('plan-preview')">10. Previsão Plano (Pin Pop-up)</button>
+            <button onclick="jumpToScreen('custom-plan')">11. Plano Personalizado</button>
+            <button onclick="jumpToScreen('choose-plan')">12. Checkout (Paywall)</button>
+            <div style="border-top: 1px solid rgba(255,255,255,0.1); margin: 12px 0; padding-top: 4px;">
+                <span style="font-size: 11px; color: var(--gold-accent); text-transform: uppercase; letter-spacing: 1px; font-weight: 700;">Pós-Compra</span>
+            </div>
+            <button onclick="goToPosCompra('setup')">13. Setup (Onboarding)</button>
+            <button onclick="goToPosCompra('dashboard')">14. Dashboard</button>
+            <button onclick="goToPosCompra('checkin')">15. Check-in Diário</button>
+            <button onclick="goToPosCompra('journal')">16. Diário (Lista)</button>
+            <button onclick="goToPosCompra('library')">17. Biblioteca</button>
+            <button onclick="goToPosCompra('panic')">18. Emergência (Pânico)</button>
+            <button onclick="goToPosCompra('relapse-step1')">19. Recaída (Fluxo)</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    /* =========================================================
+       1. DADOS (QUIZ, SINTOMAS, CARROSSEIS)
+       ========================================= */
+    const quizData = [
+        { id: "Q1", pergunta: "Qual é o seu gênero?", opcoes: [{texto: "Homem", pts:0}, {texto: "Mulher", pts:0}, {texto: "Prefiro não dizer", pts:0}] },
+        { id: "Q2", pergunta: "Qual a frequência do seu consumo de conteúdo adulto?", opcoes: [{texto: "Menos de uma vez por semana", pts:0}, {texto: "Mais de uma vez por semana", pts:2}, {texto: "Todo dia", pts:4}, {texto: "Mais de uma vez por dia", pts:6}] },
+        { id: "Q3", pergunta: "Quando foi seu primeiro contato?", opcoes: [{texto: "18 anos ou mais", pts:0}, {texto: "15-17 anos", pts:1}, {texto: "10-14 anos", pts:2}, {texto: "Antes dos 10 anos", pts:3}] },
+        { id: "Q4", pergunta: "Onde você costuma consumir esse tipo de conteúdo?", opcoes: [{texto: "Site de conteúdo adulto", pts:0}, {texto: "Rede social", pts:1}, {texto: "Canais de mensagem", pts:2}, {texto: "Plataformas pagas", pts:3}] },
+        { id: "Q5", pergunta: "Quanto tempo dura uma sessão típica?", opcoes: [{texto: "Até 10 min", pts:0}, {texto: "10-30 min", pts:2}, {texto: "30-60 min", pts:3}, {texto: "Mais de 60 min", pts:5}] },
+        { id: "Q6", pergunta: "Você sente que o consumo tem sido um problema na sua vida?", opcoes: [{texto: "Não", pts:0}, {texto: "Talvez / não tenho certeza", pts:3}, {texto: "Sim, leve", pts:7}, {texto: "Sim, atrapalha muito", pts:12}, {texto: "Sim, parece fora de controle", pts:16}] },
+        { id: "Q7", pergunta: "Há quanto tempo isso tem sido um problema?", opcoes: [{texto: "Não considero um problema", pts:0}, {texto: "Menos de 6 meses", pts:1}, {texto: "1 ano", pts:3}, {texto: "Mais de 1 ano", pts:4}] },
+        { id: "Q8", pergunta: "O consumo afeta seu desempenho sexual?", opcoes: [{texto: "Não", pts:0}, {texto: "Raramente", pts:2}, {texto: "Às vezes", pts:5}, {texto: "Frequentemente", pts:9}, {texto: "Muito", pts:12}] },
+        { id: "Q9", pergunta: "Como você se sente logo após o consumo?", opcoes: [{texto: "Normal/relaxado", pts:0}, {texto: "Leve culpa", pts:2}, {texto: "Arrependimento frequente", pts:5}, {texto: "Ansioso/triste", pts:8}, {texto: "Péssimo (vergonha forte)", pts:10}] },
+        { id: "Q10", pergunta: "Você sente que precisa de conteúdos mais extremos?", opcoes: [{texto: "Não", pts:0}, {texto: "Às vezes busco novidade", pts:3}, {texto: "Escalada gradual", pts:6}, {texto: "Preciso de coisas bem diferentes", pts:8}, {texto: "Só consigo com conteúdo bem mais extremo", pts:10}] },
+        { id: "Q11", pergunta: "Você já gastou dinheiro com isso?", opcoes: [{texto: "Nunca", pts:0}, {texto: "Já gastei uma vez", pts:1}, {texto: "Às vezes", pts:2}, {texto: "Com regularidade", pts:4}, {texto: "Já trouxe prejuízo", pts:5}] },
+        { id: "Q12", pergunta: "Você já tentou parar de assistir?", opcoes: [{texto: "Nunca tentei", pts:0}, {texto: "Tentei e foi fácil", pts:2}, {texto: "Tentei 1-2x, mas voltei", pts:5}, {texto: "Tentei várias vezes, recaí", pts:8}, {texto: "Tento sempre e não consigo", pts:10}] },
+        { id: "Q13", pergunta: "Você sente que já perdeu o controle do seu consumo?", opcoes: [{texto: "Não", pts:0}, {texto: "Sim", pts:16}] }
+    ];
+
+    const symptomsData = [
+        { category: "MENTAL", items: ["Falta de ambição para buscar objetivos", "Dificuldade de concentração", "Memória fraca ou névoa mental", "Ansiedade generalizada", "Sentindo-se desmotivado"] },
+        { category: "FÍSICO", items: ["Cansaço e letargia", "Baixo desejo sexual", "Ereções fracas sem pornografia"] },
+        { category: "SOCIAL", items: ["Menor vontade de socializar", "Sentindo-se isolado dos outros", "Sentindo-se pouco atraente ou indigno de amor", "Baixa autoconfiança", "Sexo sem sucesso ou sem prazer"] },
+        { category: "FÉ", condition: () => appState.user.genero === 'Homem', items: ["Sentindo-se distante de Deus"] }
+    ];
+
+    /* =========================================================
+       2. STATE GLOBAL (ORQUESTRADOR & AURORA COLORS)
+       ========================================================= */
+    const STORAGE_KEY = 'reboot_app_state';
+    let appState = {
+        screen: 'landing', 
+        quiz: { respostas: {}, currentQ: 0, score: null },
+        user: { nome: '', idade: '', genero: '' },
+        sintomas: []
+    };
+
+    let selectedOptionIndex = null;
+    let isAnimating = false;
+    let sliderInterval = null;
+    let checkoutTimerInterval = null;
+    let sparklesAnimationId = null;
+
+    // Configuração de Cores do Fundo Dinâmico (Aurora)
+    const THEME_COLORS = {
+        'landing': [30, 103, 198],        // #1E67C6 (Azul) - Igual ao quiz
+        'quiz': [30, 103, 198],           // #1E67C6 (Azul)
+        'loading': [30, 103, 198],
+        'identity': [30, 103, 198],
+        'symptoms': [255, 107, 0],        // Laranja (Atenção/Alerta)
+        'diagnostico': [221, 51, 92],     // #DD335C (Vermelho Alerta)
+        'carousel-pain': [221, 51, 92],   // #DD335C (Vermelho Dor)
+        'carousel-solution': [30, 103, 198], // #1E67C6 (Azul Solução)
+        'social-proof': [30, 103, 198],
+        'plan-preview': [126, 34, 206],   // Purple 700 (Místico profundo)
+        'custom-plan': [126, 34, 206],
+        'choose-plan': [126, 34, 206]
+    };
+
+    let targetAuroraRGB = THEME_COLORS['landing'];
+    let currentAuroraRGB = [...targetAuroraRGB];
+    let auroraTime = 0;
+
+    function saveState() { sessionStorage.setItem(STORAGE_KEY, JSON.stringify(appState)); }
+    function loadState() {
+        const saved = sessionStorage.getItem(STORAGE_KEY);
+        if (saved) { appState = JSON.parse(saved); }
+    }
+
+    /* =========================================================
+       3. NAVEGAÇÃO E TRANSIÇÃO DE TELAS
+       ========================================= */
+    function navigate(targetScreen) {
+        if (isAnimating) return;
+        
+        if(sliderInterval) clearInterval(sliderInterval);
+        if(checkoutTimerInterval) clearInterval(checkoutTimerInterval);
+        if(sparklesAnimationId) { cancelAnimationFrame(sparklesAnimationId); sparklesAnimationId = null; }
+        
+        appState.screen = targetScreen;
+        saveState();
+
+        // Atualiza a cor alvo do fundo baseado na tela atual
+        targetAuroraRGB = THEME_COLORS[targetScreen] || THEME_COLORS['landing'];
+
+        const progressContainer = document.getElementById('progress-container');
+        if (targetScreen === 'quiz') { progressContainer.classList.add('show'); } 
+        else { progressContainer.classList.remove('show'); }
+
+        // Aplica o Tema Místico nos três ecrãs finais
+        const appContainer = document.getElementById('app-container');
+        if (['plan-preview', 'custom-plan', 'choose-plan'].includes(targetScreen)) {
+            appContainer.classList.add('theme-mystic');
+        } else {
+            appContainer.classList.remove('theme-mystic');
+        }
+
+        document.getElementById('app-root').scrollTo(0, 0);
+        renderCurrentScreen('fade-in');
+    }
+
+    function transitionScreen(direction) {
+        isAnimating = true;
+        const currentEl = document.querySelector('.screen-wrapper');
+        const outClass = direction === 'forward' ? 'slide-out-left' : 'slide-out-right';
+        const inClass = direction === 'forward' ? 'slide-in-right' : 'slide-in-left';
+
+        currentEl.style.animation = 'none'; 
+        void currentEl.offsetWidth; 
+        currentEl.classList.add(outClass);
+
+        setTimeout(() => {
+            renderCurrentScreen(inClass);
+            isAnimating = false;
+        }, 300);
+    }
+
+    /* =========================================================
+       4. LÓGICA DO QUIZ
+       ========================================= */
+    window.selectOption = function(index) {
+        selectedOptionIndex = index;
+        const currentQuestion = quizData[appState.quiz.currentQ];
+        const options = document.querySelectorAll('.option-card, .option-card-grid');
+
+        options.forEach((opt, i) => {
+            opt.classList.remove('selected', 'selected-danger');
+            if (i === index) {
+                if (currentQuestion.id === 'Q13' && index === 1) { opt.classList.add('selected-danger'); } 
+                else { opt.classList.add('selected'); }
+            }
+        });
+
+        const btnSkip = document.getElementById('btn-skip');
+        const btnContinue = document.getElementById('btn-continue');
+        if(btnSkip) btnSkip.style.display = 'none';
+        if(btnContinue) btnContinue.classList.add('show');
+    };
+
+    window.nextQuestion = function(skipped = false) {
+        if (isAnimating) return;
+        const currentQuestion = quizData[appState.quiz.currentQ];
+
+        if (!skipped && selectedOptionIndex !== null) {
+            const opt = currentQuestion.opcoes[selectedOptionIndex];
+            appState.quiz.respostas[currentQuestion.id] = { index: selectedOptionIndex, pts: opt.pts };
+            if (currentQuestion.id === 'Q1') { appState.user.genero = opt.texto; }
+        } else if (skipped) {
+            appState.quiz.respostas[currentQuestion.id] = { index: -1, pts: 0 };
+        }
+
+        saveState();
+
+        if (appState.quiz.currentQ < quizData.length - 1) {
+            appState.quiz.currentQ++;
+            saveState();
+            transitionScreen('forward');
+        } else {
+            finishQuiz();
+        }
+    };
+
+    window.prevQuestion = function() {
+        if (isAnimating) return;
+        if (appState.quiz.currentQ > 0) {
+            appState.quiz.currentQ--;
+            saveState();
+            transitionScreen('backward');
+        } else {
+            navigate('landing');
+        }
+    };
+
+    function finishQuiz() {
+        const totalScore = Object.values(appState.quiz.respostas).reduce((acc, curr) => acc + curr.pts, 0);
+        appState.quiz.score = totalScore;
+        saveState();
+        navigate('loading');
+    }
+
+    function getPlanDate() {
+        const tDate = new Date(); 
+        tDate.setDate(tDate.getDate() + 90);
+        try {
+            return tDate.toLocaleDateString('pt-BR', { day: 'numeric', month: 'long', year: 'numeric' });
+        } catch(e) {
+            const dd = String(tDate.getDate()).padStart(2, '0');
+            const mm = String(tDate.getMonth() + 1).padStart(2, '0');
+            const yyyy = tDate.getFullYear();
+            return `${dd}/${mm}/${yyyy}`;
+        }
+    }
+
+    /* =========================================================
+       5. RENDERIZAÇÃO CENTRAL
+       ========================================= */
+    function renderCurrentScreen(animationClass = 'fade-in') {
+        const root = document.getElementById('app-root');
+        selectedOptionIndex = null;
+
+        switch(appState.screen) {
+            
+            case 'landing':
+                root.innerHTML = `
+                    <div class="screen-wrapper landing-screen ${animationClass}" style="padding: 0; position: relative; height: 100%; display: flex; flex-direction: column; justify-content: center; align-items: center;">
+                        <div class="landing-content" style="position: relative; z-index: 10; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 40px var(--spacing-lg); width: 100%; height: 100%; text-align: center;">
+                            
+                            <div class="logo animate-in" style="--delay: 1; font-size: 48px; margin-bottom: 24px; text-shadow: 0 0 20px rgba(0, 212, 255, 0.3);">Reboot<span>.</span></div>
+                            
+                            <p class="subtitle animate-in" style="--delay: 2; margin-bottom: 48px; max-width: 320px; font-size: 18px; color: #fff;">
+                                Vamos começar descobrindo se você está enfrentando um problema com pornografia.
+                            </p>
+                            
+                            <button class="btn-star-border animate-in" style="--delay: 3; margin-bottom: 24px; max-width: 300px;" onclick="navigate('quiz')">
+                                <div class="border-gradient-bottom" style="background: radial-gradient(circle, var(--cyan-accent), transparent 10%); animation-duration: 5s;"></div>
+                                <div class="border-gradient-top" style="background: radial-gradient(circle, var(--cyan-accent), transparent 10%); animation-duration: 5s;"></div>
+                                <div class="inner-content">Iniciar Quiz &rarr;</div>
+                            </button>
+                            
+                            <a href="/auth?mode=login&loginOnly=1" class="animate-in" style="--delay: 4; color: var(--text-secondary); font-size:14px; text-decoration:none; margin-bottom: 16px;">Já assinou pelo site? <span style="color:var(--cyan-accent); font-weight:700;">Entrar em conta</span></a>
+                            
+                            <div class="animate-in" style="--delay: 5; font-size:12px; color:var(--text-secondary); opacity:0.6; display:flex; align-items:center; gap:6px;">
+                                <svg width="12" height="14" viewBox="0 0 12 14" fill="currentColor"><path d="M10 5.6V4.2C10 2.45025 8.65685 1.05 7 1.05C5.34315 1.05 4 2.45025 4 4.2V5.6H3.5C2.67157 5.6 2 6.27157 2 7.1V11.5C2 12.3284 2.67157 13 3.5 13H10.5C11.3284 13 12 12.3284 12 11.5V7.1C12 6.27157 11.3284 5.6 10.5 5.6H10ZM5.2 4.2C5.2 3.12596 6.00589 2.25 7 2.25C7.99411 2.25 8.8 3.12596 8.8 4.2V5.6H5.2V4.2Z"/></svg>
+                                Suas respostas são 100% confidenciais
+                            </div>
+                        </div>
+                    </div>`;
+                break;
+
+            case 'quiz':
+                const qIndex = appState.quiz.currentQ;
+                const questionData = quizData[qIndex];
+                const progressPercent = ((qIndex + 1) / quizData.length) * 100;
+                document.getElementById('main-progress').style.width = `${progressPercent}%`;
+
+                const savedAnswer = appState.quiz.respostas[questionData.id];
+                if (savedAnswer && savedAnswer.index !== -1) { selectedOptionIndex = savedAnswer.index; }
+
+                let optionsHTML = '';
+                if (questionData.id === 'Q1' || questionData.id === 'Q13') {
+                    optionsHTML += '<div class="options-grid">';
+                    questionData.opcoes.forEach((opcao, index) => {
+                        let icon = '', extraClass = '';
+                        if (questionData.id === 'Q1') {
+                            if (index === 0) icon = '👨'; if (index === 1) icon = '👩'; if (index === 2) extraClass = 'full-width';
+                        }
+                        
+                        const isSelected = selectedOptionIndex === index;
+                        const dangerClass = (questionData.id === 'Q13' && isSelected && index === 1) ? 'selected-danger' : '';
+                        const selectedClass = isSelected && !dangerClass ? 'selected' : '';
+                        
+                        optionsHTML += `
+                            <div class="option-card option-card-grid ${extraClass} ${selectedClass} ${dangerClass}" onclick="selectOption(${index})">
+                                ${icon && !extraClass.includes('full-width') ? `<div class="icon-large">${icon}</div>` : ''}
+                                <span>${opcao.texto}</span>
+                                <div class="check-icon"><svg viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"></path></svg></div>
+                            </div>`;
+                    });
+                    optionsHTML += '</div>';
+                } else {
+                    optionsHTML = questionData.opcoes.map((opcao, index) => {
+                        const isSelected = selectedOptionIndex === index;
+                        return `
+                            <div class="option-card ${isSelected ? 'selected' : ''}" onclick="selectOption(${index})">
+                                <span>${opcao.texto}</span>
+                                <div class="check-icon"><svg viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"></path></svg></div>
+                            </div>`;
+                    }).join('');
+                }
+
+                root.innerHTML = `
+                    <div class="screen-wrapper quiz-screen ${animationClass}" style="padding: 24px var(--spacing-lg) 32px var(--spacing-lg);">
+                        <div class="quiz-header">
+                            <button class="header-btn" onclick="prevQuestion()">Voltar</button>
+                        </div>
+                        <div class="progress-label">Pergunta #${qIndex + 1} de ${quizData.length}</div>
+                        <h2 class="question-text">${questionData.pergunta}</h2>
+                        <div class="options-container">${optionsHTML}</div>
+                        <div class="footer-actions">
+                            <button class="btn-skip" id="btn-skip" style="${selectedOptionIndex !== null ? 'display:none;' : ''}" onclick="nextQuestion(true)">Pular esta pergunta</button>
+                            <button class="btn-primary ${selectedOptionIndex !== null ? 'show' : ''}" id="btn-continue" onclick="nextQuestion()">Continuar &rarr;</button>
+                        </div>
+                    </div>`;
+                break;
+
+            case 'loading':
+                root.innerHTML = `
+                    <div class="screen-wrapper ${animationClass} center-screen">
+                        <div class="loading-circle-container">
+                            <div class="loading-circle" id="loading-ring"></div>
+                            <div class="loading-circle-inner"></div>
+                            <div class="loading-percentage" id="loading-percent">0%</div>
+                        </div>
+                        <h2 class="question-text" style="font-size: 28px; margin-bottom: 8px;">Calculando...</h2>
+                        <p class="subtitle" id="loading-subtitle" style="height:48px;">Analisando suas respostas...</p>
+                        <div class="check-list">
+                            <div class="check-item" id="check-1"><span style="color:var(--green-success);">✓</span> Perfil de consumo mapeado</div>
+                            <div class="check-item" id="check-2"><span style="color:var(--green-success);">✓</span> Marcadores de risco identificados</div>
+                            <div class="check-item" id="check-3"><span style="color:var(--green-success);">✓</span> Estratégia de recuperação selecionada</div>
+                        </div>
+                    </div>`;
+                setTimeout(() => startLoadingAnimation(), 50);
+                break;
+
+            case 'identity':
+                root.innerHTML = `
+                    <div class="screen-wrapper identity-screen ${animationClass}" style="padding: 40px var(--spacing-lg) 32px var(--spacing-lg); justify-content: space-between;">
+                        <div class="top-section">
+                            <h1 class="headline animate-in" style="--delay: 1; font-size: 36px;">Finalmente</h1>
+                            <p class="subtitle animate-in" style="--delay: 2;">Um pouco mais sobre você</p>
+                        </div>
+                        <div class="form-section animate-in" style="--delay: 3; flex: 1;">
+                            <div class="input-group" id="name-group">
+                                <input type="text" id="input-name" class="glass-input" placeholder=" " oninput="validateForm()" value="${appState.user.nome || ''}">
+                                <div class="input-icon"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg></div>
+                                <label class="floating-label">Seu primeiro nome</label>
+                                <div class="error-message">Nome inválido (mínimo 2 letras).</div>
+                            </div>
+                            <div class="input-group" id="age-group">
+                                <input type="number" id="input-age" class="glass-input" placeholder=" " oninput="validateForm()" value="${appState.user.idade || ''}">
+                                <div class="input-icon"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg></div>
+                                <label class="floating-label">Sua idade</label>
+                                <div class="error-message">A idade deve ser entre 13 e 80 anos.</div>
+                            </div>
+                        </div>
+                        <div class="bottom-section">
+                            <button id="btn-submit-identity" class="btn-gradient animate-in" style="--delay: 4;" onclick="submitIdentity()" disabled>Concluir quiz &rarr;</button>
+                        </div>
+                    </div>`;
+                setTimeout(validateForm, 50);
+                break;
+
+            case 'symptoms':
+                if (!appState.sintomas) appState.sintomas = [];
+                let symptomsHTML = '';
+                symptomsData.forEach((group, groupIndex) => {
+                    if (group.condition && !group.condition()) return;
+                    symptomsHTML += `<div class="symptom-category animate-in" style="--delay: ${3 + groupIndex}">${group.category}</div>`;
+                    group.items.forEach((symptom, itemIndex) => {
+                        const isSelected = appState.sintomas.includes(symptom);
+                        symptomsHTML += `
+                            <div id="symptom-${groupIndex}-${itemIndex}" class="symptom-card animate-in ${isSelected ? 'selected' : ''}" style="--delay: ${4 + groupIndex}" onclick="toggleSymptom(${groupIndex}, ${itemIndex})">
+                                <span>${symptom}</span>
+                                <div class="check-icon"><svg viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"></path></svg></div>
+                            </div>`;
+                    });
+                });
+
+                root.innerHTML = `
+                    <div class="screen-wrapper ${animationClass}" style="padding:0; display:flex; flex-direction:column; height:100%;">
+                        <div class="symptoms-scroll-area">
+                            <div class="alert-banner animate-in" style="--delay: 1; margin: 24px 0 16px 0;">
+                                <div class="alert-icon">
+                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                                        <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+                                        <line x1="12" y1="9" x2="12" y2="13"></line>
+                                        <line x1="12" y1="17" x2="12.01" y2="17"></line>
+                                    </svg>
+                                </div>
+                                <div class="alert-text">
+                                    <span style="color: var(--orange-alert); font-weight: 700;">Atenção:</span> a pornografia pode causar impactos psicológicos significativos que muitas vezes passam despercebidos.
+                                </div>
+                            </div>
+                            <h2 class="section-label animate-in" style="--delay: 2; color:var(--white-pure);">Selecione quaisquer sintomas que você reconhece em você:</h2>
+                            ${symptomsHTML}
+                            <div class="fixed-footer-cta animate-in" style="--delay: 6;">
+                                <div class="subtitle" style="text-align:center; font-size:13px; margin-bottom:8px;" id="symptoms-counter">
+                                    ${appState.sintomas.length === 0 ? "Nenhum sintoma selecionado" : `${appState.sintomas.length} sintoma${appState.sintomas.length > 1 ? 's' : ''} selecionado${appState.sintomas.length > 1 ? 's' : ''}`}
+                                </div>
+                                <button class="btn-gradient ready" style="opacity:1;" onclick="navigate('diagnostico')">Reprogramar meu cérebro &rarr;</button>
+                            </div>
+                        </div>
+                    </div>`;
+                break;
+
+            case 'diagnostico':
+                const score = appState.quiz.score !== null ? appState.quiz.score : 64;
+                const nome = appState.user.nome || "Usuário";
+                let diagText = "Seu uso não apresenta sinais claros de dependência.";
+                if (score >= 56) diagText = "Suas respostas sugerem uma dependência clara de pornografia na internet.";
+                else if (score >= 16) diagText = "Suas respostas indicam indícios de uso problemático de pornografia.";
+                
+                const distance = score > 15 ? (score - 15) : 0;
+                
+                // ── Marcadores clínicos dinâmicos (baseados nas respostas do quiz) ──
+                var r = appState.quiz.respostas;
+                function ri(qid) { return r[qid] ? r[qid].index : -1; }
+
+                var marcadores = [];
+
+                // 1. Perda de Controle — Q13=B(idx1) OU Q6=E(idx4)
+                if (ri('Q13') === 1 || ri('Q6') === 4) {
+                    marcadores.push("Suas respostas indicam episódios de perda de controle, com dificuldade de interromper ou regular o comportamento.");
+                }
+                // 2. Interferência na Vida — Q6=D(idx3) ou E(idx4)
+                if (ri('Q6') >= 3) {
+                    marcadores.push("O comportamento já apresenta interferência em áreas do dia a dia, o que aumenta significativamente o nível de risco.");
+                }
+                // 3. Tentativas Frustradas — Q12=D(idx3) ou E(idx4)
+                if (ri('Q12') >= 3) {
+                    marcadores.push("Você relatou tentativas de reduzir/parar que não se mantiveram, o que sugere falha de regulação do comportamento.");
+                }
+                // 4. Impacto Sexual — Q8=C(idx2), D(idx3) ou E(idx4)
+                if (ri('Q8') >= 2) {
+                    marcadores.push("Existe impacto sexual associado ao padrão, o que indica prejuízo funcional específico.");
+                }
+                // 5. Escalada/Tolerância — Q10=C(idx2), D(idx3) ou E(idx4)
+                if (ri('Q10') >= 2) {
+                    marcadores.push("Há sinais de escalada: necessidade de estímulos mais intensos para obter o mesmo efeito.");
+                }
+                // 6. Impacto Emocional — Q9=C(idx2), D(idx3) ou E(idx4)
+                if (ri('Q9') >= 2) {
+                    marcadores.push("Sua resposta indica um ciclo emocional após o consumo (ex: culpa/vazio/ansiedade), o que pode sustentar repetição por reforço negativo.");
+                }
+                // 7. Gasto Financeiro — Q11=D(idx3) ou E(idx4)
+                if (ri('Q11') >= 3) {
+                    marcadores.push("Houve indicação de impacto financeiro, que é um marcador objetivo de gravidade.");
+                }
+
+                // Fallback: nenhum marcador ativado
+                if (marcadores.length === 0) {
+                    marcadores.push("Seu padrão atual não apresenta marcadores clínicos de risco elevado. Monitorar o comportamento é suficiente por enquanto.");
+                }
+                marcadores = marcadores.slice(0, 3);
+
+                root.innerHTML = `
+                    <div class="screen-wrapper ${animationClass}" style="padding: 32px var(--spacing-lg);">
+                        <div class="animate-in" style="--delay: 1; text-align:center;">
+                            <div class="diagnosis-icon"><svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><path d="M9 15l2 2 4-4"></path></svg></div>
+                            <h2 class="subtitle" style="margin-bottom:8px;">${nome}, seu resultado está pronto.</h2>
+                            <h1 class="headline" style="font-size:32px;">Análise Concluída</h1>
+                            <p style="font-size:16px; font-weight:500;">${diagText}</p>
+                        </div>
+                        
+                        <div class="animate-in" style="--delay: 2;">
+                            <div class="chart-container-diag">
+                                <div class="bar-wrapper"><div class="bar-track"><div class="bar-fill bar-user" style="height: ${score}%;"></div></div><div class="bar-label">${score}%</div></div>
+                                <div class="bar-wrapper"><div class="bar-track"><div class="bar-fill bar-healthy" style="height: 15%;"></div></div><div class="bar-label">15%</div></div>
+                            </div>
+                            <div class="chart-legend" style="margin-bottom:24px; display:flex; justify-content:center; gap:24px;">
+                                <div class="legend-item"><div class="legend-color" style="background: var(--red-alert);"></div>Sua pontuação</div>
+                                <div class="legend-item"><div class="legend-color" style="background: var(--green-success);"></div>Média saudável</div>
+                            </div>
+                            ${distance > 0 ? `<div class="distance-alert">Você está ${distance}% acima do limite saudável</div>` : ''}
+                        </div>
+                        
+                        <div style="display:flex; flex-direction:column; gap:8px; margin-bottom:24px;">
+                            ${marcadores.map((m, i) => `<div class="marker-card animate-in" style="--delay: ${3+i}"><div style="color:var(--red-alert);">▲</div><div>${m}</div></div>`).join('')}
+                        </div>
+                        
+                        <div class="animate-in" style="--delay: 6; padding-bottom: 24px;">
+                            <p style="font-size:11px; color:var(--text-secondary); text-align:center; margin-bottom:16px;">Esta análise não constitui diagnóstico médico definitivo.</p>
+                            <button class="btn-primary" style="background:var(--blue-highlight); color:white;" onclick="navigate('carousel-pain')">Verificar seus sintomas &rarr;</button>
+                        </div>
+                    </div>`;
+                break;
+
+            case 'carousel-pain':
+                root.innerHTML = `
+                    <div class="screen-wrapper solution-carousel ${animationClass}" style="padding: 0; position:relative; height:100%; display:flex; flex-direction:column;">
+                        <div class="slider-viewport" id="slider-viewport-pain">
+                            <div class="carousel-track" id="track-pain">
+                                
+                                <!-- Slide 1: Cérebro (Vetor Perfeitamente Centralizado) -->
+                                <div class="slide">
+                                    <div class="illustration">
+                                        <svg class="slide-svg" viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg">
+                                            <style>
+                                                .icon-bg-circle { fill: rgba(217, 45, 32, 0.15); stroke: rgba(217, 45, 32, 0.3); stroke-width: 1; }
+                                                .brain-glow { animation: brain-pulse 4s ease-in-out infinite alternate; transform-origin: 60px 60px; }
+                                                @keyframes brain-pulse {
+                                                    0% { transform: scale(1); filter: drop-shadow(0 0 5px rgba(255,255,255,0.2)); }
+                                                    100% { transform: scale(1.05); filter: drop-shadow(0 0 15px rgba(217,45,32,0.6)); }
+                                                }
+                                            </style>
+                                            
+                                            <!-- Fundo circular da imagem de referência -->
+                                            <circle cx="60" cy="60" r="45" class="icon-bg-circle" />
+                                            
+                                            <!-- SVG aninhado: centraliza matematicamente o vetor 100x100 para o meio da tela 120x120 -->
+                                            <g class="brain-glow">
+                                                <svg x="22.5" y="22.5" width="75" height="75" viewBox="0 0 100 100">
+                                                    <path fill="var(--white-pure)" d="M93.998,45.312c0-3.676-1.659-7.121-4.486-9.414c0.123-0.587,0.184-1.151,0.184-1.706c0-4.579-3.386-8.382-7.785-9.037   c0.101-0.526,0.149-1.042,0.149-1.556c0-4.875-3.842-8.858-8.655-9.111c-0.079-0.013-0.159-0.024-0.242-0.024   c-0.04,0-0.079,0.005-0.12,0.006c-0.04-0.001-0.079-0.006-0.12-0.006c-0.458,0-0.919,0.041-1.406,0.126   c-0.846-4.485-4.753-7.825-9.437-7.825c-5.311,0-9.632,4.321-9.632,9.633v65.918c0,6.723,5.469,12.191,12.191,12.191   c4.46,0,8.508-2.413,10.646-6.246c0.479,0.104,0.939,0.168,1.401,0.198c2.903,0.185,5.73-0.766,7.926-2.693   c2.196-1.927,3.51-4.594,3.7-7.51c0.079-1.215-0.057-2.434-0.403-3.638c3.796-2.691,6.027-6.952,6.027-11.621   c0-3.385-1.219-6.635-3.445-9.224C92.731,51.505,93.998,48.471,93.998,45.312z M90.938,62.999c0,3.484-1.582,6.68-4.295,8.819   c-2.008-3.196-5.57-5.237-9.427-5.237c-0.828,0-1.5,0.672-1.5,1.5s0.672,1.5,1.5,1.5c3.341,0,6.384,2.093,7.582,5.208   c0.41,1.088,0.592,2.189,0.521,3.274c-0.138,2.116-1.091,4.051-2.685,5.449c-1.594,1.399-3.641,2.094-5.752,1.954   c-0.594-0.039-1.208-0.167-1.933-0.402c-0.74-0.242-1.541,0.124-1.846,0.84c-1.445,3.404-4.768,5.604-8.465,5.604   c-5.068,0-9.191-4.123-9.191-9.191V16.399c0-3.657,2.975-6.633,6.632-6.633c3.398,0,6.194,2.562,6.558,5.908   c-2.751,1.576-4.612,4.535-4.612,7.926c0,0.829,0.672,1.5,1.5,1.5s1.5-0.671,1.5-1.5c0-3.343,2.689-6.065,6.016-6.13   c3.327,0.065,6.016,2.787,6.016,6.129c0,0.622-0.117,1.266-0.359,1.971c-0.057,0.166-0.084,0.34-0.081,0.515   c0.001,0.041,0.003,0.079,0.007,0.115c-0.006,0.021-0.01,0.035-0.01,0.035c-0.118,0.465-0.006,0.959,0.301,1.328   c0.307,0.369,0.765,0.569,1.251,0.538c0.104-0.007,0.208-0.02,0.392-0.046c3.383,0,6.136,2.753,6.136,6.136   c0,0.572-0.103,1.159-0.322,1.849c-0.203,0.635,0.038,1.328,0.591,1.7c2.434,1.639,3.909,4.329,4.014,7.242   c0,0.004-0.001,0.008-0.001,0.012c0,5.03-4.092,9.123-9.122,9.123s-9.123-4.093-9.123-9.123c0-0.829-0.672-1.5-1.5-1.5   s-1.5,0.671-1.5,1.5c0,6.685,5.438,12.123,12.123,12.123c2.228,0,4.31-0.615,6.106-1.668C89.88,57.539,90.938,60.212,90.938,62.999   z"/>
+                                                    <path fill="var(--white-pure)" d="M38.179,6.766c-4.684,0-8.59,3.34-9.435,7.825c-0.488-0.085-0.949-0.126-1.407-0.126c-0.04,0-0.079,0.005-0.12,0.006   c-0.04-0.001-0.079-0.006-0.12-0.006c-0.083,0-0.163,0.011-0.242,0.024c-4.813,0.253-8.654,4.236-8.654,9.111   c0,0.514,0.049,1.03,0.149,1.556c-4.399,0.655-7.785,4.458-7.785,9.037c0,0.554,0.061,1.118,0.184,1.706   c-2.827,2.293-4.486,5.738-4.486,9.414c0,3.159,1.266,6.193,3.505,8.463c-2.227,2.589-3.446,5.839-3.446,9.224   c0,4.669,2.231,8.929,6.027,11.621c-0.347,1.204-0.482,2.423-0.402,3.639c0.19,2.915,1.503,5.582,3.699,7.509   c2.196,1.928,5.015,2.879,7.926,2.693c0.455-0.03,0.919-0.096,1.4-0.199c2.138,3.834,6.186,6.247,10.646,6.247   c6.722,0,12.191-5.469,12.191-12.191V16.399C47.811,11.087,43.49,6.766,38.179,6.766z M44.811,82.317   c0,5.068-4.123,9.191-9.191,9.191c-3.697,0-7.02-2.2-8.464-5.604c-0.241-0.567-0.793-0.914-1.381-0.914   c-0.154,0-0.311,0.023-0.465,0.074c-0.724,0.235-1.338,0.363-1.933,0.402c-2.119,0.139-4.158-0.556-5.751-1.954   c-1.594-1.398-2.547-3.333-2.685-5.449c-0.076-1.16,0.125-2.336,0.598-3.495c0.007-0.017,0.005-0.036,0.011-0.053   c1.342-3.056,4.225-4.953,7.597-4.953c0.829,0,1.5-0.672,1.5-1.5s-0.671-1.5-1.5-1.5c-3.938,0-7.501,2.007-9.548,5.239   c-2.701-2.139-4.277-5.327-4.277-8.802c0-2.787,1.06-5.46,2.978-7.549c1.796,1.053,3.879,1.668,6.107,1.668   c6.685,0,12.123-5.438,12.123-12.123c0-0.829-0.671-1.5-1.5-1.5s-1.5,0.671-1.5,1.5c0,5.03-4.092,9.123-9.123,9.123   s-9.123-4.093-9.123-9.123c0-0.002-0.001-0.004-0.001-0.006c0.103-2.915,1.578-5.607,4.013-7.248   c0.553-0.372,0.793-1.064,0.591-1.699c-0.22-0.691-0.322-1.278-0.322-1.85c0-3.376,2.741-6.125,6.195-6.125   c0.007,0,0.015,0,0.022,0c0.103,0.014,0.206,0.027,0.311,0.034c0.485,0.03,0.948-0.171,1.254-0.542   c0.307-0.372,0.417-0.868,0.294-1.334c0-0.001-0.003-0.014-0.008-0.031c0.003-0.035,0.006-0.067,0.007-0.095   c0.005-0.18-0.022-0.359-0.081-0.529c-0.242-0.707-0.359-1.352-0.359-1.972c0-3.342,2.688-6.065,6.016-6.129   c3.328,0.065,6.016,2.787,6.016,6.13c0,0.829,0.671,1.5,1.5,1.5s1.5-0.671,1.5-1.5c0-3.391-1.861-6.35-4.612-7.926   c0.364-3.346,3.16-5.908,6.558-5.908c3.657,0,6.632,2.976,6.632,6.633V82.317z"/>
+                                                </svg>
+                                            </g>
+                                        </svg>
+                                    </div>
+                                    <h2>Pornografia é uma droga</h2>
+                                    <p>Ativa as mesmas vias neurais que cocaína e heroína, liberando dopamina de forma artificial.</p>
+                                </div>
+                                
+                                <!-- Slide 2: Coração Partido (Com Rachadura em Zig-Zag original) -->
+                                <div class="slide">
+                                    <div class="illustration">
+                                        <svg class="slide-svg" viewBox="0 0 250 250" xmlns="http://www.w3.org/2000/svg">
+                                            <style>
+                                                .heart-bg { fill: rgba(255, 255, 255, 0.03); stroke: rgba(255,255,255,0.05); stroke-width: 2; }
+                                                .heart-half { fill: var(--white-pure); }
+                                                .heart-left { transform-origin: 125px 190px; animation: break-left 4s ease-in-out infinite; }
+                                                .heart-right { transform-origin: 125px 190px; animation: break-right 4s ease-in-out infinite; }
+                                                
+                                                @keyframes break-left { 
+                                                    0%, 20% { transform: rotate(0deg) translateX(0); fill: var(--white-pure); } 
+                                                    80%, 100% { transform: rotate(-4deg) translateX(-4px); fill: rgba(255,255,255,0.5); } 
+                                                }
+                                                @keyframes break-right { 
+                                                    0%, 20% { transform: rotate(0deg) translateX(0); fill: var(--white-pure); } 
+                                                    80%, 100% { transform: rotate(4deg) translateX(4px); fill: rgba(255,255,255,0.5); } 
+                                                }
+                                            </style>
+                                            
+                                            <!-- Círculo de fundo para padronizar o visual -->
+                                            <circle cx="125" cy="125" r="95" class="heart-bg" />
+                                            
+                                            <!-- O icônico coração em zig-zag das versões anteriores -->
+                                            <g class="heart-left">
+                                                <path class="heart-half" d="M 122 55 C 80 5, 10 35, 20 105 C 30 155, 80 185, 122 205 L 110 165 L 135 125 L 105 85 Z" />
+                                            </g>
+                                            <g class="heart-right">
+                                                <path class="heart-half" d="M 128 55 L 111 85 L 141 125 L 116 165 L 128 205 C 170 185, 220 155, 230 105 C 240 35, 170 5, 128 55 Z" />
+                                            </g>
+                                        </svg>
+                                    </div>
+                                    <h2>Destrói<br>relacionamentos</h2>
+                                    <p>Cria expectativas irreais e reduz drasticamente a satisfação com parceiros reais.</p>
+                                </div>
+                                
+                                <!-- Slide 3: Bateria Descarregando (Animação de barras original) -->
+                                <div class="slide">
+                                    <div class="illustration">
+                                        <svg class="slide-svg" viewBox="0 0 250 250" xmlns="http://www.w3.org/2000/svg">
+                                            <style>
+                                                .battery-bg { fill: rgba(255, 255, 255, 0.03); stroke: rgba(255,255,255,0.05); stroke-width: 2; }
+                                                .slide3-battery-group { animation: slide3-float 4s ease-in-out infinite; transform-origin: 125px 125px; }
+                                                
+                                                @keyframes slide3-float { 
+                                                    0%, 100% { transform: translateY(0); } 
+                                                    50% { transform: translateY(-10px); } 
+                                                }
+                                                @keyframes slide3-drain5 { 0%, 14.9% { opacity: 1; } 15%, 100% { opacity: 0.15; } }
+                                                @keyframes slide3-drain4 { 0%, 29.9% { opacity: 1; } 30%, 100% { opacity: 0.15; } }
+                                                @keyframes slide3-drain3 { 0%, 44.9% { opacity: 1; } 45%, 100% { opacity: 0.15; } }
+                                                @keyframes slide3-drain2 { 0%, 59.9% { opacity: 1; } 60%, 100% { opacity: 0.15; } }
+                                                @keyframes slide3-drain1 {
+                                                    0%, 59.9% { opacity: 1; fill: #FFFFFF; }
+                                                    60%, 79.9% { opacity: 1; fill: #FF3333; }
+                                                    80%, 84.9% { opacity: 0.15; fill: #FF3333; }
+                                                    85%, 89.9% { opacity: 1; fill: #FF3333; }
+                                                    90%, 100% { opacity: 0.15; fill: #FFFFFF; }
+                                                }
+                                                
+                                                .slide3-bar-5 { animation: slide3-drain5 4s infinite; }
+                                                .slide3-bar-4 { animation: slide3-drain4 4s infinite; }
+                                                .slide3-bar-3 { animation: slide3-drain3 4s infinite; }
+                                                .slide3-bar-2 { animation: slide3-drain2 4s infinite; }
+                                                .slide3-bar-1 { animation: slide3-drain1 4s infinite; }
+                                            </style>
+                                            
+                                            <!-- Círculo de fundo para padronizar -->
+                                            <circle cx="125" cy="125" r="95" class="battery-bg" />
+                                            
+                                            <!-- A icônica bateria do código original -->
+                                            <g class="slide3-battery-group">
+                                                <rect x="105" y="32" width="40" height="13" rx="4" fill="#FFFFFF" />
+                                                <rect x="75" y="45" width="100" height="144" rx="14" fill="none" stroke="#FFFFFF" stroke-width="8" />
+                                                <rect class="slide3-bar-5" x="85" y="59" width="80" height="20" rx="4" fill="#FFFFFF" />
+                                                <rect class="slide3-bar-4" x="85" y="83" width="80" height="20" rx="4" fill="#FFFFFF" />
+                                                <rect class="slide3-bar-3" x="85" y="107" width="80" height="20" rx="4" fill="#FFFFFF" />
+                                                <rect class="slide3-bar-2" x="85" y="131" width="80" height="20" rx="4" fill="#FFFFFF" />
+                                                <rect class="slide3-bar-1" x="85" y="155" width="80" height="20" rx="4" fill="#FFFFFF" />
+                                            </g>
+                                        </svg>
+                                    </div>
+                                    <h2>Destrói o desejo sexual</h2>
+                                    <p>Pode causar disfunção erétil induzida por pornografia (PIED) reduzindo drasticamente a energia, mesmo em jovens.</p>
+                                </div>
+                                
+                                <!-- Slide 4: Gráfico Pico e Queda (Simples e Limpo) -->
+                                <div class="slide">
+                                    <div class="illustration">
+                                        <svg class="slide-svg" viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg">
+                                            <style>
+                                                .graph-bg { fill: rgba(255, 255, 255, 0.03); stroke: rgba(255,255,255,0.05); stroke-width: 1; }
+                                                .graph-axis { fill: none; stroke: rgba(255,255,255,0.3); stroke-width: 2; stroke-linecap: round; }
+                                                .graph-baseline { fill: none; stroke: rgba(255,255,255,0.15); stroke-width: 2; stroke-dasharray: 4 4; }
+                                                .graph-line { fill: none; stroke: var(--white-pure); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 200; stroke-dashoffset: 200; animation: draw-graph 4s ease-in-out infinite; }
+                                                .graph-alert-dot { fill: var(--red-alert); opacity: 0; transform-origin: 90px 80px; animation: show-alert 4s ease-in-out infinite; }
+                                                
+                                                @keyframes draw-graph { 
+                                                    0%, 10% { stroke-dashoffset: 200; stroke: var(--white-pure); } 
+                                                    40%, 60% { stroke-dashoffset: 0; stroke: var(--white-pure); }
+                                                    80%, 100% { stroke-dashoffset: 0; stroke: var(--red-alert); }
+                                                }
+                                                @keyframes show-alert {
+                                                    0%, 70% { opacity: 0; transform: scale(0); }
+                                                    80%, 100% { opacity: 1; transform: scale(1); filter: drop-shadow(0 0 8px var(--red-alert)); }
+                                                }
+                                            </style>
+                                            
+                                            <circle cx="60" cy="60" r="45" class="graph-bg" />
+                                            
+                                            <!-- Eixos X e Y -->
+                                            <line class="graph-axis" x1="25" y1="90" x2="95" y2="90" />
+                                            
+                                            <!-- Linha Base (Normal) -->
+                                            <line class="graph-baseline" x1="25" y1="65" x2="95" y2="65" />
+                                            
+                                            <!-- Curva (Sobe e cai abaixo da base) -->
+                                            <path class="graph-line" d="M 25 65 L 40 65 C 50 65, 55 30, 60 30 C 65 30, 75 80, 90 80" />
+                                            
+                                            <!-- Ponto Vermelho de Alerta no final -->
+                                            <circle class="graph-alert-dot" cx="90" cy="80" r="5" />
+                                        </svg>
+                                    </div>
+                                    <h2>Sentindo-se infeliz?</h2>
+                                    <p>O pico artificial de dopamina é seguido por uma queda brusca, rebaixando seu nível normal de felicidade e motivação diária.</p>
+                                </div>
+                                
+                            </div>
+                        </div>
+                        <div class="content-bottom">
+                            <div class="pagination" id="dots-pain">
+                                <div class="dot active"></div><div class="dot"></div><div class="dot"></div><div class="dot"></div>
+                            </div>
+                            <button class="btn-primary" style="color:#B91C1C;" onclick="nextSlide('pain', 4, 'carousel-solution')">Próximo &rarr;</button>
+                        </div>
+                    </div>`;
+                setTimeout(() => initSlider('pain', 4, 'carousel-solution'), 100);
+                break;
+
+            case 'carousel-solution':
+                root.innerHTML = `
+                    <div class="screen-wrapper ${animationClass}" style="padding: 0; position:relative; height:100%; display:flex; flex-direction:column;">
+                        <div class="slider-viewport" id="slider-viewport-sol">
+                            <div class="carousel-track" id="track-sol">
+                                <div class="slide">
+                                    <div class="illustration" style="margin-bottom: 32px;">
+                                        <div class="circular-reveal-wrapper">
+                                            <div class="circular-reveal-center">
+                                                <span style="font-family: var(--font-title); font-size: 36px; font-weight: 800; color: var(--cyan-accent); margin-right: -4px;">R.</span>
+                                            </div>
+                                            <svg viewBox="0 0 400 400" class="circular-reveal-svg">
+                                                <defs>
+                                                    <linearGradient id="textGradient" x1="0%" y1="0%" x2="100%" y2="0%">
+                                                        <stop offset="0%" stop-color="#FFFFFF" />
+                                                        <stop offset="100%" stop-color="var(--cyan-accent)" />
+                                                    </linearGradient>
+                                                </defs>
+                                                <path id="circle-curve" fill="none" d="M 200,200 m -150,0 a 150,150 0 1,1 300,0 a 150,150 0 1,1 -300,0" />
+                                                <text class="circular-reveal-text" fill="url(#textGradient)">
+                                                    <textPath href="#circle-curve" startOffset="0" textLength="940" lengthAdjust="spacingAndGlyphs">
+                                                        REPROGRAME SUA MENTE • RECUPERE O CONTROLE • ELEVE SUA VIDA • 
+                                                    </textPath>
+                                                </text>
+                                            </svg>
+                                        </div>
+                                    </div>
+                                    <h2>Bem-vindo ao Reboot</h2>
+                                    <p>Sua jornada começa aqui. Um sistema estruturado para você recuperar o controle do seu cérebro.</p>
+                                </div>
+                                <div class="slide">
+                                    <div class="illustration"><div class="illus-flame"></div></div>
+                                    <h2>Mantenha-se motivado</h2>
+                                    <p>Acompanhe seu progresso diário, construa ofensivas (streaks) e desbloqueie conquistas.</p>
+                                </div>
+                                <div class="slide">
+                                    <div class="illustration">
+                                        <div class="illus-chart"><div class="chart-bar cb-1"></div><div class="chart-bar cb-2"></div><div class="chart-bar cb-3"></div><div class="chart-bar cb-4"></div></div>
+                                    </div>
+                                    <h2>Caminho para a recuperação</h2>
+                                    <p>Uma jornada estruturada passo a passo, dia após dia, para libertar sua mente.</p>
+                                </div>
+                                <div class="slide">
+                                    <div class="illustration" style="margin-bottom:0;"><div class="star-wrapper"><div class="illus-star"></div></div></div>
+                                    <h2 style="font-size: 28px; margin-top: 16px;">Eleve sua vida</h2>
+                                    <div class="benefits-list-mini">
+                                        <div class="benefit-item-mini"><span>Foco Absoluto</span><span class="up-arrow">↑</span></div>
+                                        <div class="benefit-item-mini"><span>Energia Diária</span><span class="up-arrow">↑</span></div>
+                                        <div class="benefit-item-mini"><span>Autoestima</span><span class="up-arrow">↑</span></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="content-bottom">
+                            <div class="pagination" id="dots-sol">
+                                <div class="dot active"></div><div class="dot"></div><div class="dot"></div><div class="dot"></div>
+                            </div>
+                            <button class="btn-gradient" onclick="nextSlide('sol', 4, 'social-proof')">Continuar &rarr;</button>
+                        </div>
+                    </div>`;
+                setTimeout(() => initSlider('sol', 4, 'social-proof'), 100);
+                break;
+
+            case 'social-proof':
+                root.innerHTML = `
+                    <div class="screen-wrapper ${animationClass} content-wrapper" style="padding-top:32px;">
+                        <div class="animate-in" style="--delay: 1; text-align:center; margin-bottom:48px;">
+                            <div class="section-label">Como visto em</div>
+                            <div class="media-logos">
+                                <div class="logo-forbes">Forbes</div>
+                                <div class="logo-tech">Tech<span style="color:var(--cyan-accent); font-size:14px; display:block;">Times</span></div>
+                                <div class="logo-la">LA Weekly</div>
+                            </div>
+                        </div>
+                        
+                        <div class="animate-in" style="--delay: 3; margin-bottom:56px;">
+                            <h2 class="page-title">O Reboot acelera sua recuperação</h2>
+                            <div class="chart-container">
+                                <svg class="chart-svg" viewBox="0 0 320 200">
+                                    <line x1="30" y1="160" x2="300" y2="160" stroke="rgba(255,255,255,0.2)" stroke-width="1.5" />
+                                    <line x1="30" y1="20" x2="30" y2="160" stroke="rgba(255,255,255,0.2)" stroke-width="1.5" />
+                                    <text x="10" y="25" fill="rgba(255,255,255,0.5)" font-size="10">100%</text>
+                                    <text x="165" y="185" fill="rgba(255,255,255,0.5)" font-size="11" text-anchor="middle">Semanas (0-8)</text>
+                                    
+                                    <path class="line-alone" d="M 30 150 L 70 110 L 100 135 L 140 90 L 170 120 L 220 80 L 240 100 L 290 85" stroke="var(--text-secondary)" stroke-width="3" fill="none" stroke-linejoin="round" />
+                                    <path class="line-reboot" d="M 30 150 C 90 150, 140 30, 290 30" stroke="var(--cyan-accent)" stroke-width="4" fill="none" stroke-linecap="round" />
+                                    
+                                    <circle cx="290" cy="30" r="5" fill="var(--cyan-accent)" style="animation: fadeSlideUp 0.5s forwards 2.5s; opacity:0;"/>
+                                </svg>
+                            </div>
+                            <div class="chart-legend">
+                                <div class="legend-item"><div class="legend-color" style="background:var(--cyan-accent);"></div> Com o Reboot</div>
+                                <div class="legend-item"><div class="legend-color" style="background:var(--text-secondary);"></div> Por conta própria</div>
+                            </div>
+                        </div>
+
+                        <div class="animate-in" style="--delay: 5;">
+                            <h2 class="section-label" style="text-align:left; padding-left: var(--spacing-lg);">Junte-se a milhares de vencedores</h2>
+                            
+                            <div class="marquee-wrapper">
+                                <!-- Primeiro conjunto de cards -->
+                                <div class="marquee-content">
+                                    <div class="glass-card">
+                                        <div style="display:flex; justify-content:space-between; margin-bottom:16px;">
+                                            <div class="user-info"><div class="avatar">C</div><div><h4 style="font-size:15px;">Carlos M.</h4><p style="font-size:12px;color:var(--text-secondary);">São Paulo, SP</p></div></div>
+                                            <div style="color:var(--gold-star);">★★★★★</div>
+                                        </div>
+                                        <div class="risk-tag">Ex-usuário Risco Alto</div>
+                                        <p class="testimonial-text">Após 3 semanas no Reboot, minha concentração no trabalho melhorou muito. Consegui manter sobriedade constante.</p>
+                                    </div>
+                                    <div class="glass-card">
+                                        <div style="display:flex; justify-content:space-between; margin-bottom:16px;">
+                                            <div class="user-info"><div class="avatar">R</div><div><h4 style="font-size:15px;">Rafael T.</h4><p style="font-size:12px;color:var(--text-secondary);">Curitiba, PR</p></div></div>
+                                            <div style="color:var(--gold-star);">★★★★★</div>
+                                        </div>
+                                        <div class="risk-tag">Ex-usuário Risco Alto</div>
+                                        <p class="testimonial-text">O roadmap diário fez toda a diferença. O rastreador me deu a motivação visual que eu precisava.</p>
+                                    </div>
+                                    <div class="glass-card">
+                                        <div style="display:flex; justify-content:space-between; margin-bottom:16px;">
+                                            <div class="user-info"><div class="avatar">D</div><div><h4 style="font-size:15px;">Diego S.</h4><p style="font-size:12px;color:var(--text-secondary);">Porto Alegre, RS</p></div></div>
+                                            <div style="color:var(--gold-star);">★★★★☆</div>
+                                        </div>
+                                        <div class="risk-tag">Ex-usuário Risco Moderado</div>
+                                        <p class="testimonial-text">As ferramentas de crise e o botão de emergência salvaram a minha semana nos momentos de maior vulnerabilidade.</p>
+                                    </div>
+                                </div>
+                                <!-- Segundo conjunto de cards (Clone para scroll infinito) -->
+                                <div class="marquee-content" aria-hidden="true">
+                                    <div class="glass-card">
+                                        <div style="display:flex; justify-content:space-between; margin-bottom:16px;">
+                                            <div class="user-info"><div class="avatar">C</div><div><h4 style="font-size:15px;">Carlos M.</h4><p style="font-size:12px;color:var(--text-secondary);">São Paulo, SP</p></div></div>
+                                            <div style="color:var(--gold-star);">★★★★★</div>
+                                        </div>
+                                        <div class="risk-tag">Ex-usuário Risco Alto</div>
+                                        <p class="testimonial-text">Após 3 semanas no Reboot, minha concentração no trabalho melhorou muito. Consegui manter sobriedade constante.</p>
+                                    </div>
+                                    <div class="glass-card">
+                                        <div style="display:flex; justify-content:space-between; margin-bottom:16px;">
+                                            <div class="user-info"><div class="avatar">R</div><div><h4 style="font-size:15px;">Rafael T.</h4><p style="font-size:12px;color:var(--text-secondary);">Curitiba, PR</p></div></div>
+                                            <div style="color:var(--gold-star);">★★★★★</div>
+                                        </div>
+                                        <div class="risk-tag">Ex-usuário Risco Alto</div>
+                                        <p class="testimonial-text">O roadmap diário fez toda a diferença. O rastreador me deu a motivação visual que eu precisava.</p>
+                                    </div>
+                                    <div class="glass-card">
+                                        <div style="display:flex; justify-content:space-between; margin-bottom:16px;">
+                                            <div class="user-info"><div class="avatar">D</div><div><h4 style="font-size:15px;">Diego S.</h4><p style="font-size:12px;color:var(--text-secondary);">Porto Alegre, RS</p></div></div>
+                                            <div style="color:var(--gold-star);">★★★★☆</div>
+                                        </div>
+                                        <div class="risk-tag">Ex-usuário Risco Moderado</div>
+                                        <p class="testimonial-text">As ferramentas de crise e o botão de emergência salvaram a minha semana nos momentos de maior vulnerabilidade.</p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="animate-in" style="--delay: 7; margin-top:32px;">
+                            <button class="btn-gradient" onclick="navigate('plan-preview')">Ver meu plano personalizado &rarr;</button>
+                        </div>
+                    </div>`;
+                break;
+
+            case 'plan-preview':
+                const fDatePreview = getPlanDate();
+                
+                root.innerHTML = `
+                    <div class="screen-wrapper ${animationClass} content-wrapper" style="display: flex; flex-direction: column; justify-content: center; align-items: center; height: 100%;">
+                        <div class="animate-in" style="--delay: 1; text-align: center; margin-bottom: 24px; width: 100%; position: relative; z-index: 10;">
+                            <h2 class="page-title" style="margin-bottom: 8px;">Sua Jornada Começa Aqui</h2>
+                            <p class="subtitle">Toque no passe para revelar seu plano.</p>
+                        </div>
+                        
+                        <div class="animate-in" style="--delay: 2; width: 100%; position: relative; z-index: 10;">
+                            <div class="pin-wrapper" onclick="navigate('custom-plan')">
+                                <div class="pin-perspective-fx">
+                                    <div class="pin-top-badge">
+                                        <div class="pin-top-badge-inner">
+                                            Acessar Plano
+                                            <div class="pin-top-badge-glow"></div>
+                                        </div>
+                                    </div>
+                                    <div class="pin-ring-container">
+                                        <div class="pin-ring"></div>
+                                        <div class="pin-ring"></div>
+                                        <div class="pin-ring"></div>
+                                    </div>
+                                    <div class="pin-line-container">
+                                        <div class="pin-line blur"></div>
+                                        <div class="pin-line"></div>
+                                        <div class="pin-dot blur"></div>
+                                        <div class="pin-dot small"></div>
+                                    </div>
+                                </div>
+
+                                <div class="pin-card">
+                                    <div style="position: relative; z-index: 50; display: flex; flex-direction: column; align-items: center; text-align: center; width: 100%;">
+                                        <div style="font-size: 12px; color: var(--text-secondary); text-transform: uppercase; font-weight: 700; margin-bottom: 12px; letter-spacing: 1px;">Plano Gerado</div>
+                                        <div style="font-size: 16px; margin-bottom: 4px; color: var(--white-pure);">Você livre até</div>
+                                        <h3 style="font-family: var(--font-title); font-size: 24px; font-weight: 800; color: var(--cyan-accent); margin: 0;">${fDatePreview}</h3>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="animate-in" style="--delay: 4; text-align: center; margin-top: auto; opacity: 0.5; position: relative; z-index: 10;">
+                            <p style="font-size: 12px; color: var(--text-secondary);">Um sistema construído para resultados.</p>
+                        </div>
+                    </div>`;
+                break;
+
+            case 'custom-plan':
+                const fDate = getPlanDate();
+                
+                root.innerHTML = `
+                    <div class="screen-wrapper ${animationClass} content-wrapper">
+                        <h1 class="page-title custom-plan-title animate-in" style="--delay: 1; text-align:left;">
+                            <span style="color:var(--cyan-accent);">${appState.user.nome || 'Você'}</span>, criamos um plano personalizado para você.
+                        </h1>
+                        <div class="diagnostic-badge animate-in" style="--delay: 2;"><div class="dot"></div> Risco Alto</div>
+                        
+                        <div class="target-date-card animate-in" style="--delay: 3; align-items: center;">
+                            <div class="calendar-icon" style="background: rgba(147, 51, 234, 0.15) !important;">
+                                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+                                    <line x1="16" y1="2" x2="16" y2="6"></line>
+                                    <line x1="8" y1="2" x2="8" y2="6"></line>
+                                    <line x1="3" y1="10" x2="21" y2="10"></line>
+                                </svg>
+                            </div>
+                            <div style="display: flex; flex-direction: column; justify-content: center; overflow: hidden;">
+                                <p style="font-size:14px; color:var(--text-secondary); margin: 0 0 4px 0; line-height: 1.2;">Você vai parar a pornografia até:</p>
+                                <h3 style="font-family:var(--font-title); font-size:20px; font-weight: 700; color: var(--white-pure); margin: 0; line-height: 1.2; word-wrap: break-word;">${fDate}</h3>
+                            </div>
+                        </div>
+
+                        <div class="animate-in" style="--delay: 4; margin-bottom:40px;">
+                            <div class="section-label">Suas Transformações</div>
+                            <div class="transform-item" style="margin-bottom:12px;"><span class="arrow">↑</span> Foco e clareza mental restaurados</div>
+                            <div class="transform-item" style="margin-bottom:12px;"><span class="arrow">↑</span> Autoconfiança e conexão social</div>
+                            <div class="transform-item" style="margin-bottom:12px;"><span class="arrow">↑</span> Energia e vitalidade física</div>
+                        </div>
+
+                        <div class="animate-in" style="--delay: 5;">
+                            <div class="section-label">Seu Roadmap Inicial</div>
+                            <div class="roadmap-track">
+                                <div class="roadmap-card"><div class="day-label">Dia 0</div><div style="font-weight:700;">Prepare seu ambiente</div></div>
+                                <div class="roadmap-card"><div class="day-label">Dia 1</div><div style="font-weight:700;">Vença a abstinência</div></div>
+                                <div class="roadmap-card"><div class="day-label">Dia 2</div><div style="font-weight:700;">Domine a fissura</div></div>
+                                <div class="roadmap-card"><div class="day-label">Dia 3</div><div style="font-weight:700;">Fortaleça seu porquê</div></div>
+                            </div>
+                        </div>
+
+                        <div class="animate-in" style="--delay: 6; text-align:center;">
+                            <button class="btn-gradient" style="margin-bottom:12px;" onclick="navigate('choose-plan')">Iniciar meu Reboot &rarr;</button>
+                            <p style="font-size:12px; color:var(--text-secondary);">Sem compromisso. Cancele quando quiser.</p>
+                        </div>
+                    </div>`;
+                break;
+
+            case 'choose-plan':
+                root.innerHTML = `
+                    <div class="screen-wrapper ${animationClass}" style="position:relative; height:100%; display:flex; flex-direction:column; overflow-y:auto; -ms-overflow-style:none; scrollbar-width:none;">
+                        <div class="urgency-banner">
+                            <div class="urgency-title">⭐ 60% Off Oferta por tempo limitado</div>
+                            <div class="urgency-timer" id="countdown-timer">Expira em 09:59</div>
+                            <div style="font-size:12px; color:var(--text-secondary);">Apenas 9 vagas restantes neste preço</div>
+                        </div>
+                        <div class="content-wrapper">
+                            <h1 class="page-title animate-in" style="--delay:1;">Acesso ao Reboot</h1>
+                            
+                            <div class="plans-container animate-in" style="--delay:2; display:flex; flex-direction:column; gap:16px; margin-bottom:32px;">
+                                <div class="plan-card selected" id="plan-annual" onclick="selectPlan('annual')">
+                                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+                                        <div class="radio-circle"><div class="radio-dot"></div></div>
+                                        <div class="plan-badge badge-green">Mais Popular</div>
+                                    </div>
+                                    <div class="plan-price-main">R$ 12,49<span>/mês</span></div>
+                                    <div style="font-size:13px; color:var(--text-secondary); margin-bottom:8px;">Cobrado anualmente R$ 149,90</div>
+                                    <div class="plan-savings"><span class="price-strikethrough">R$ 374,90</span> Você economiza R$ 225,00</div>
+                                </div>
+                                
+                                <div class="plan-card" id="plan-lifetime" onclick="selectPlan('lifetime')">
+                                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+                                        <div class="radio-circle"><div class="radio-dot"></div></div>
+                                        <div class="plan-badge badge-gold">Melhor Valor</div>
+                                    </div>
+                                    <div class="plan-price-main">R$ 299,90</div>
+                                    <div style="font-size:13px; color:var(--text-secondary); margin-bottom:8px;">Pague uma vez. Acesso para sempre.</div>
+                                </div>
+                            </div>
+
+                            <div class="animate-in" style="--delay:3; margin-bottom:40px;">
+                                <div class="section-label" style="text-align:center;">O que está incluído</div>
+                                <div class="benefits-list">
+                                    <div class="benefit-item"><div class="benefit-icon">✓</div> Plano de recuperação de 90 dias</div>
+                                    <div class="benefit-item"><div class="benefit-icon">✓</div> Ferramentas de crise anti-recaída</div>
+                                    <div class="benefit-item"><div class="benefit-icon">✓</div> Tracker de progresso e streaks</div>
+                                    <div class="benefit-item"><div class="benefit-icon">✓</div> Suporte com IA 24/7</div>
+                                </div>
+                            </div>
+
+                            <div class="animate-in" style="--delay:4; text-align:center; margin-bottom:24px;">
+                                <button class="btn-gold" style="margin-bottom:12px;" onclick="iniciarCompra(this)">Começar minha jornada hoje &rarr;</button>
+                                <div style="font-size:13px; font-weight:600; color:var(--cyan-accent);">Garantia de 7 dias ou seu dinheiro de volta.</div>
+                            </div>
+                            
+                            <div class="animate-in" style="--delay:5; text-align:center; font-size:11px; color:var(--text-secondary); opacity:0.7;">
+                                <p style="margin-bottom:8px;">O valor de R$ 12,49/mês refere-se à divisão do plano anual cobrado à vista por R$ 149,90.</p>
+                                <p>Ao assinar, você concorda com nossos Termos de Uso.</p>
+                            </div>
+                        </div>
+                    </div>`;
+                setTimeout(initCheckoutTimer, 100);
+                break;
+        }
+    }
+
+    /* =========================================================
+       6. FUNÇÕES AUXILIARES (FORM, LOADING, SLIDERS, TIMER)
+       ========================================================= */
+    window.validateForm = function() {
+        const nameInput = document.getElementById('input-name').value.trim();
+        const ageInputRaw = document.getElementById('input-age').value;
+        const ageInput = parseInt(ageInputRaw, 10);
+        const nameGroup = document.getElementById('name-group');
+        const ageGroup = document.getElementById('age-group');
+        const btnSubmit = document.getElementById('btn-submit-identity');
+        let isValid = true;
+
+        if (nameInput.length > 0 && nameInput.length < 2) { nameGroup.classList.add('error'); isValid = false; } 
+        else { nameGroup.classList.remove('error'); }
+        if (nameInput.length < 2) isValid = false;
+
+        if (ageInputRaw.length > 0 && (isNaN(ageInput) || ageInput < 13 || ageInput > 80)) { ageGroup.classList.add('error'); isValid = false; } 
+        else { ageGroup.classList.remove('error'); }
+        if (isNaN(ageInput) || ageInput < 13 || ageInput > 80) isValid = false;
+
+        if (isValid) { btnSubmit.removeAttribute('disabled'); btnSubmit.classList.add('ready'); } 
+        else { btnSubmit.setAttribute('disabled', 'true'); btnSubmit.classList.remove('ready'); }
+    };
+
+    window.submitIdentity = function() {
+        appState.user.nome = document.getElementById('input-name').value.trim();
+        appState.user.idade = parseInt(document.getElementById('input-age').value, 10);
+        saveState();
+        navigate('symptoms');
+    };
+
+    window.toggleSymptom = function(groupIndex, itemIndex) {
+        const symptom = symptomsData[groupIndex].items[itemIndex];
+        const idx = appState.sintomas.indexOf(symptom);
+        const cardEl = document.getElementById(`symptom-${groupIndex}-${itemIndex}`);
+
+        if (idx > -1) { appState.sintomas.splice(idx, 1); if (cardEl) cardEl.classList.remove('selected'); } 
+        else { appState.sintomas.push(symptom); if (cardEl) cardEl.classList.add('selected'); }
+        saveState();
+
+        const counterEl = document.getElementById('symptoms-counter');
+        if (counterEl) {
+            const count = appState.sintomas.length;
+            counterEl.innerText = count === 0 ? "Nenhum sintoma selecionado" : `${count} sintoma${count > 1 ? 's' : ''} selecionado${count > 1 ? 's' : ''}`;
+        }
+    };
+
+    function startLoadingAnimation() {
+        const ring = document.getElementById('loading-ring');
+        const percentText = document.getElementById('loading-percent');
+        const duration = 3800; let startTime = null;
+
+        function step(timestamp) {
+            if (!startTime) startTime = timestamp;
+            const elapsed = timestamp - startTime;
+            let progress = Math.min(elapsed / duration, 1);
+            let easedProgress = 1 - Math.pow(1 - progress, 3);
+            let currentPercent = Math.floor(easedProgress * 100);
+            
+            if(percentText) percentText.innerText = `${currentPercent}%`;
+            const degrees = easedProgress * 360;
+            if(ring) ring.style.background = `conic-gradient(var(--cyan-accent) 0deg, var(--blue-highlight) ${degrees}deg, rgba(61,139,255,0.15) ${degrees}deg)`;
+
+            if (progress < 1) { requestAnimationFrame(step); } 
+            else { setTimeout(() => navigate('identity'), 900); }
+        }
+        requestAnimationFrame(step);
+
+        [1, 2, 3].forEach((num, index) => {
+            setTimeout(() => {
+                const el = document.getElementById(`check-${num}`);
+                if (el) el.classList.add('visible');
+            }, 800 * (index + 1));
+        });
+    }
+
+    // Configuração dos Sliders (Dor e Solução)
+    let currentSlideIndex = 0;
+    function initSlider(prefix, total, targetOnEnd) {
+        currentSlideIndex = 0;
+        const viewport = document.getElementById(`slider-viewport-${prefix}`);
+        let startX = 0;
+        
+        if (viewport) {
+            viewport.addEventListener('touchstart', e => { startX = e.touches[0].clientX; }, {passive: true});
+            viewport.addEventListener('touchend', e => {
+                let endX = e.changedTouches[0].clientX;
+                if (startX - endX > 40) nextSlide(prefix, total, targetOnEnd);
+                else if (endX - startX > 40) prevSlide(prefix);
+            });
+        }
+    }
+
+    window.nextSlide = function(prefix, total, targetOnEnd) {
+        if (currentSlideIndex < total - 1) { currentSlideIndex++; updateSliderDOM(prefix, total, targetOnEnd); } 
+        else { navigate(targetOnEnd); }
+    };
+    
+    function prevSlide(prefix) {
+        if (currentSlideIndex > 0) { currentSlideIndex--; updateSliderDOM(prefix, null, null); }
+    }
+    
+    function updateSliderDOM(prefix, total, targetOnEnd) {
+        const track = document.getElementById(`track-${prefix}`);
+        const dots = document.getElementById(`dots-${prefix}`).children;
+        if(track) track.style.transform = `translateX(-${currentSlideIndex * 100}%)`;
+        Array.from(dots).forEach((dot, idx) => { dot.className = idx === currentSlideIndex ? 'dot active' : 'dot'; });
+        
+        if(total && targetOnEnd) {
+            const btn = track.parentElement.nextElementSibling.querySelector('button');
+            if(currentSlideIndex === total - 1) btn.innerHTML = (prefix==='pain') ? 'Entender a solução &rarr;' : 'Ver prova &rarr;';
+            else btn.innerHTML = 'Próximo &rarr;';
+        }
+
+        if (prefix === 'pain' && currentSlideIndex === 3) {
+            const path4 = document.querySelector('.slide4-dopamine-line');
+            if (path4) {
+                path4.style.animation = 'none';
+                void path4.offsetHeight; 
+                path4.style.animation = null; 
+            }
+        }
+    }
+
+    var _selectedPlan = 'annual';
+
+    window.selectPlan = function(planId) {
+        _selectedPlan = planId;
+        document.getElementById('plan-annual').classList.remove('selected');
+        document.getElementById('plan-lifetime').classList.remove('selected');
+        document.getElementById('plan-' + planId).classList.add('selected');
+    };
+
+    var precompraNameKey = 'reboot_precompra_nome';
+
+    function continueToOnboarding(nome) {
+        sessionStorage.setItem(precompraNameKey, nome);
+        window.location.href = '/onboarding';
+    }
+
+    window.iniciarCompra = async function(btn) {
+        if (btn) { btn.disabled = true; btn.textContent = 'Processando...'; }
+
+        var isNative = window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform();
+        var nome = (appState.user && appState.user.nome) ? appState.user.nome.trim() : '';
+
+        if (isNative) {
+            try {
+                var P = window.Capacitor.Plugins.Purchases;
+                var offeringsResult = await P.getOfferings();
+                var current = offeringsResult.offerings ? offeringsResult.offerings.current : offeringsResult.current;
+                var pkgs = current ? (current.availablePackages || []) : [];
+
+                if (!current || pkgs.length === 0) {
+                    // Current paywall behavior is soft-gated: missing products
+                    // still allow the user to continue into onboarding.
+                    console.log('[Demo] RevenueCat sem produtos configurados, redirecionando para onboarding');
+                    continueToOnboarding(nome);
+                    return;
+                }
+
+                var pkg;
+                if (_selectedPlan === 'lifetime') {
+                    pkg = current.lifetime || pkgs.find(function(p) { return p.packageType === 'LIFETIME'; }) || pkgs[0];
+                } else {
+                    pkg = current.annual || pkgs.find(function(p) { return p.packageType === 'ANNUAL'; }) || pkgs[0];
+                }
+                if (!pkg) throw new Error('Pacote nÃ£o encontrado.');
+
+                var purchaseResult = await P.purchasePackage({ aPackage: pkg });
+                var active = (purchaseResult.customerInfo && purchaseResult.customerInfo.entitlements && purchaseResult.customerInfo.entitlements.active) || {};
+
+                // Same soft-gate fallback applies if the purchase call resolves
+                // without the expected pro entitlement in the response payload.
+                if (active['pro'] !== undefined) {
+                    continueToOnboarding(nome);
+                    return;
+                }
+
+                console.warn('[Reboot] Compra concluÃ­da sem entitlement "pro", redirecionando para onboarding.');
+                continueToOnboarding(nome);
+                return;
+            } catch (e) {
+                if (e && (e.code === 'PURCHASE_CANCELLED' || e.message === 'PURCHASE_CANCELLED')) {
+                    _paywallError(btn, 'Compra cancelada.');
+                    return;
+                }
+
+                console.warn('[Reboot] Compra falhou, redirecionando para onboarding:', e);
+                continueToOnboarding(nome);
+                return;
+            }
+        }
+
+        continueToOnboarding(nome);
+    };
+
+    function _paywallError(btn, msg) {
+        if (btn) { btn.disabled = false; btn.textContent = 'Começar minha jornada hoje →'; }
+        var container = btn ? btn.parentElement : null;
+        if (!container) return;
+        var el = container.querySelector('.paywall-err');
+        if (!el) {
+            el = document.createElement('p');
+            el.className = 'paywall-err';
+            el.style.cssText = 'color:#F87171;font-size:13px;font-weight:600;margin-top:10px;text-align:center;';
+            container.appendChild(el);
+        }
+        el.textContent = msg;
+    }
+
+    function initCheckoutTimer() {
+        let totalSeconds = 9 * 60 + 59;
+        const timerEl = document.getElementById('countdown-timer');
+        
+        function update() {
+            const m = Math.floor(totalSeconds / 60); const s = totalSeconds % 60;
+            if(timerEl) {
+                timerEl.innerText = `Expira em ${m < 10 ? '0'+m : m}:${s < 10 ? '0'+s : s}`;
+                if (totalSeconds <= 60 && totalSeconds > 0) timerEl.classList.add('timer-danger');
+                else timerEl.classList.remove('timer-danger');
+            }
+        }
+        
+        checkoutTimerInterval = setInterval(() => {
+            totalSeconds--;
+            if (totalSeconds < 0) totalSeconds = 15 * 60; 
+            update();
+        }, 1000);
+        update();
+    }
+
+    /* =========================================================
+       7. GLOBAL BACKGROUND ENGINE (AURORA + STARS)
+       ========================================================= */
+    function initGlobalBackground() {
+        // Inicializa o Gradiente Aurora (Smooth Lerp)
+        const auroraBg = document.getElementById('global-aurora-bg');
+        let t = 0;
+        
+        function updateAuroraColor() {
+            // Lerp para suavizar a transição da cor atual para a cor da tela destino
+            currentAuroraRGB[0] += (targetAuroraRGB[0] - currentAuroraRGB[0]) * 0.03;
+            currentAuroraRGB[1] += (targetAuroraRGB[1] - currentAuroraRGB[1]) * 0.03;
+            currentAuroraRGB[2] += (targetAuroraRGB[2] - currentAuroraRGB[2]) * 0.03;
+            
+            // Um leve "breathing effect" somando tempo (Senoides) no tamanho
+            t += 0.005;
+            const sizeX = 125 + Math.sin(t) * 2;
+            const sizeY = 125 + Math.cos(t * 0.8) * 2;
+
+            const r = Math.round(currentAuroraRGB[0]);
+            const g = Math.round(currentAuroraRGB[1]);
+            const b = Math.round(currentAuroraRGB[2]);
+
+            if (auroraBg) {
+                auroraBg.style.backgroundImage = `radial-gradient(${sizeX}% ${sizeY}% at 50% 0%, #020617 50%, rgb(${r}, ${g}, ${b}))`;
+            }
+            requestAnimationFrame(updateAuroraColor);
+        }
+        requestAnimationFrame(updateAuroraColor);
+
+        // Inicializa o Sistema Global de Estrelas (Canvas)
+        const canvas = document.getElementById('global-stars-canvas');
+        if (!canvas) return;
+        const ctx = canvas.getContext('2d');
+        
+        let w = canvas.width = window.innerWidth;
+        let h = canvas.height = window.innerHeight;
+
+        window.addEventListener('resize', () => {
+            w = canvas.width = window.innerWidth;
+            h = canvas.height = window.innerHeight;
+        });
+
+        // Array de partículas estelares
+        const stars = [];
+        const starCount = 300;
+
+        for (let i = 0; i < starCount; i++) {
+            stars.push({
+                x: Math.random() * w,
+                y: Math.random() * h,
+                size: Math.random() * 0.8 + 0.2,
+                speedX: (Math.random() - 0.5) * 0.08,
+                speedY: (Math.random() - 0.5) * 0.08,
+                opacity: Math.random() * 0.6,
+                blinkSpeed: Math.random() * 0.008 + 0.002,
+                opacityDir: Math.random() > 0.5 ? 1 : -1
+            });
+        }
+
+        function animateStars() {
+            ctx.clearRect(0, 0, w, h);
+
+            stars.forEach(s => {
+                s.x += s.speedX;
+                s.y += s.speedY;
+
+                // Reposicionamento suave ao sair da tela
+                if (s.x < 0) s.x = w;
+                if (s.x > w) s.x = 0;
+                if (s.y < 0) s.y = h;
+                if (s.y > h) s.y = 0;
+
+                // Efeito Cintilante (Fade in e out)
+                s.opacity += s.blinkSpeed * s.opacityDir;
+                if (s.opacity >= 1) {
+                    s.opacity = 1;
+                    s.opacityDir = -1;
+                } else if (s.opacity <= 0) {
+                    s.opacity = 0;
+                    s.opacityDir = 1;
+                    s.x = Math.random() * w;
+                    s.y = Math.random() * h;
+                }
+
+                ctx.beginPath();
+                ctx.arc(s.x, s.y, s.size, 0, Math.PI * 2);
+                ctx.fillStyle = `rgba(255, 255, 255, ${s.opacity * 0.5})`;
+                ctx.fill();
+            });
+
+            requestAnimationFrame(animateStars);
+        }
+        animateStars();
+    }
+
+    // =========================================
+    // DEMO PANEL FUNCTIONS
+    // =========================================
+    window.toggleDemoMenu = function() {
+        document.getElementById('demo-overlay').classList.toggle('open');
+    };
+
+    window.jumpToScreen = function(target, qIndex = 0) {
+        appState.user = { nome: 'João', idade: 28, genero: 'Homem' };
+        appState.quiz.score = 64;
+        
+        if (!appState.sintomas || appState.sintomas.length === 0) {
+            appState.sintomas = [
+                "Falta de ambição para buscar objetivos",
+                "Ansiedade generalizada",
+                "Baixo desejo sexual"
+            ];
+        }
+        
+        if (target === 'quiz') {
+            appState.quiz.currentQ = qIndex;
+        }
+
+        saveState();
+        toggleDemoMenu(); 
+        navigate(target);
+    };
+
+    window.goToPosCompra = function(screen) {
+        toggleDemoMenu();
+        window.location.href = '/pos-compra.html?demo=' + screen;
+    };
+
+    // INICIAR APP
+    window.onload = () => {
+        loadState();
+        initGlobalBackground(); // Ativa as estrelas globais e a interpolação do aurora
+        navigate(appState.screen);
+    };
+
+</script>
+</body>
+</html>
+
